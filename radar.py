@@ -40,8 +40,9 @@ def send(r,text,image=None):
     save()
 
 def candidate(s,term,headline,now,quotes,rates):
-    tf,period,_,_=TERMS[term]
-    bars=market.closed_bars(s,tf,now,quotes)
+    tf=market.frame(s,term)
+    period=market.SECONDS[tf]
+    bars=market.closed_bars(s,tf,now,quotes,db.get('hourly'))
     if not bars or now-bars[-1][0]>period*2.2:return
     a=analyse(bars)
     if not a:return
@@ -54,9 +55,9 @@ def candidate(s,term,headline,now,quotes,rates):
     eta=term if term in ('3 ay','6 ay') else {
         'Kısa':('1–6 saat','6–12 saat'),'Orta':('1–3 gün','3–5 gün'),
         'Uzun':('1–2 hafta','2–4 hafta')}[term][ratio>2.5]
-    ref='Gold API' if s in market.SPOT else 'Yahoo Finance '+market.source(s)
+    ref='Gold API (örneklenmiş)' if s in market.SPOT else 'Yahoo Finance '+market.source(s)
     return dict(**plan,**a,symbol=s,term=term,eta=eta,news=headline,unit=unit,fx=fx,
-                ref=ref,quote=t,start=now,end=deadline(term,now),cursor=now),bars
+                ref=ref,tf=tf,quote=t,start=now,end=deadline(term,now),cursor=now),bars
 
 def outcome(r,rows,now,period=60):
     # Discard overlapping first minute for TP. A possible early stop invalidates the scenario.
@@ -92,7 +93,7 @@ def follow(r,now,quotes):
     r['result']=status
     if status=='TP':
         note='Örneklenen spot fiyat' if not period else '1 dakikalık referans mum'
-        send(r,f"{s} · TP {r['tp']} görüldü.\n{note} · 1 örnek lot brüt {r['gain']:+.2f} USD"
+        send(r,f"{s} · {'BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'} · TP {r['tp']} görüldü.\n{note} · 1 örnek lot brüt {r['gain']:+.2f} USD"
              f" (giriş kuru).\nMasraflar hariç. Yalnız TP sonuçları paylaşılır.\n"+WARNING)
 
 def fetch(s):
@@ -131,12 +132,22 @@ def run():
         results=dict(zip(group,pool.map(fetch,group)))
     now=time.time()
     quotes={s:q for s,q in results.items() if q and 0<=now-q[0]<=300 and q[1]>0}
+    market.archive(db['samples'],db.setdefault('hourly',{}))
+    daily=market.reference()
+    quotes={s:q for s,q in quotes.items() if market.sane(s,q[1],daily)}
     rates={s:q[1] for s,q in quotes.items()}
     for r in records:
         try:follow(r,now,quotes)
         except (KeyError,ValueError,OSError) as e:print('Takip',type(e).__name__)
-    items=news.scan()
-    print('Güncel fiyat sayısı',len(quotes),'Haber kaynakları',sorted(set(i[1] for i in items)),flush=True)
+    items=news.scan(cycle)
+    active=sorted(set(i[1] for i in items))
+    # Keep headlines from rotating feeds until next fetch, never past the freshness window.
+    cached=[tuple(i) for i in db.get('brief',[]) if 0<=time.time()-i[0]<5400]
+    db['brief']=items=sorted({i[3]:i for i in cached+items}.values(),reverse=True)[:350]
+
+    now=time.time()
+    quotes={s:q for s,q in quotes.items() if 0<=now-q[0]<=300}
+    print('Güncel fiyat sayısı',len(quotes),'Haber kaynakları',active,flush=True)
     best=None
     for s in quotes:
         headline=news.context(s,items,now)

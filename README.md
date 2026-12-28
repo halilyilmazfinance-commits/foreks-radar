@@ -1,8 +1,20 @@
-# Foreks Radar
+# krncislm
 
 Telegram için otomatik piyasa senaryoları. Aracı kurum terminaline bağlanmaz, emir vermez. İlk aşama yalnız Telegram içindir. Kâr veya günlük sinyal garantisi yoktur.
 
-![Örnek veri](ornek.png)
+[BUY ⬆️ örneği](ornek.png) · [SELL ⬇️ örneği](sell.png) — her iki görsel de test verisinden üretilmiştir.
+
+## Haber ve grafik seçimi
+
+78 farklı doğrudan akış ve 43 alan adı sorgusu tanımlıdır. Kritik yayıncılar her turda, diğerleri 4 veya 6 turda bir denenir. Erişilemeyen veya eski bilgi içeren akışlar atlanır. Güncel yayıncı sayısı her turun kaydında bulunur. Haberler ürün ilgisi, tazelik, resmî kaynak ve olay türüne göre sıralanır. İki yayıncı şartı veri akışının geneli içindir. Tekil haberin ikinci bir kaynaktan doğrulandığı anlamına gelmez. Başlıklar yön garantisi vermez.
+
+| Vade | Fiyat grafiği |
+|---|---|
+| Kısa | Ana pariteler, petrol, ABD hisseleri ve endeksler M15. BIST hisseleri, doğal gaz ve bakır M30. Spot metaller, USDTRY, USDZAR, kakao ve kahve H1 |
+| Orta | Hisseler H1, diğerleri H4 |
+| Uzun | D1, üç aylık W1, altı aylık MN1 |
+
+Seçim kuralları başlangıç ayarlarıdır. Klasik mumlar, EMA 20/50, RSI 14, ATR 14, 20 mumun destek ve direnci, uygun iki dönüş noktası varsa trend çizgisi, giriş ve hedef bölgeleri gösterilir. Kapanan mumlar kullanılır. Yahoo Finance ikinci bağlantı adresi aynı sağlayıcının yedeğidir. Frankfurter günlük kurları sadece yüksek sapma kontrolüdür. Erişilemediğinde bu ek kontrol atlanır.
 
 ## Çalışma
 
@@ -12,7 +24,7 @@ Yerel deneme için Python 3.12, pip install -r requirements.txt, python -m unitt
 
 ## Fiyat ve zaman
 
-- Gold API üzerinden XAU, XAG, XPD ve XPT için gözlenen spot fiyatlar birikir. Kısa vadede en az 100 farklı tamamlanmış 15 dakikalık mum gerekir. Aradaki fiyat hareketleri kaçabilir. Uzun vadelerde yeterli tarihçe olmadan sinyal verilmez.
+- Gold API üzerinden XAU, XAG, XPD ve XPT için gözlenen spot fiyatlar birikir. Kısa vadede en az 100 farklı tamamlanmış saatlik mum gerekir. Aradaki fiyat hareketleri kaçabilir. Uzun vadelerde yeterli tarihçe olmadan sinyal verilmez.
 - Diğer ürünler dönüşümlü olarak Yahoo Finance grafik akışından izlenir. Veri sağlayıcı erişimi ve yayın hakları kullanıcı tarafından kontrol edilmelidir. CL=F, BZ=F ve NG=F gibi semboller vadeli kontrat referanslarıdır. Endeks ve hisse listeleri sabittir. Fiyatlar işlem yapılabilir kotasyon garantisi taşımaz. Gecikmesi 5 dakikayı aşan fiyatla yeni sinyal açılmaz. Bazı piyasalar sürekli gecikmeli olduğu için hiç sinyal üretmeyebilir.
 - 1 örnek lot, gerçek aracı kurum sözleşmesi değildir. Çarpan ve veri kaynağı ilk mesajda gösterilir. FX 100.000 birim, altın 100 ons, gümüş 5.000 ons, petrol 1.000 varil, hisse 100 adet. Ayrıntı market.py içindedir. Model giriş kurunu sabit tutar. Spread, komisyon, kayma ve swap hariçtir.
 - En az iki güncel haber akışı ve ilgili başlık kontrolü, EMA 20/50, 20 mumluk kırılım, RSI, ATR ve varsa hacim değerlendirilir. Hacim yoksa katsayı nötrdür. 500 USD brüt hedef ve risk, ATR sınırına uydurulur. Bu nedenle tutarlar çok farklı olabilir.

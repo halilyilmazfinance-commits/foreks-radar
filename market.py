@@ -5,7 +5,7 @@ from strategy import US,TR_STOCK,TERMS
 SPOT={'XAUUSD':'XAU','XAGUSD':'XAG','XPDUSD':'XPD','XPTUSD':'XPT'}
 TICKERS={'WTI':'CL=F','BRENT':'BZ=F','NATGAS':'NG=F','NASDAQ':'^NDX','DAX':'^GDAXI',
          'COCOA':'CC=F','COFFEE':'KC=F','COPPER':'HG=F','SP500':'^GSPC'}
-FRAMES={'M15':('15m','5d'),'H4':('1h','3mo'),'D1':('1d','1y'),
+FRAMES={'H1':('1h','1mo'),'M30':('30m','1mo'),'M15':('15m','1mo'),'H4':('1h','3mo'),'D1':('1d','1y'),
         'W1':('1wk','5y'),'MN1':('1mo','10y'),'M1':('1m','5d')}
 
 def read(url):
@@ -19,8 +19,19 @@ def source(s):
     return TICKERS.get(s,s+'=X')
 
 def yahoo(s,tf):
+    # Two endpoints of the same provider, not independent confirmations.
+    for host in ('query1','query2'):
+        try:
+            result=_chart(s,tf,host)
+            if tf=='M15' and time.time()-result[0]>300 and host=='query1':
+                continue
+            return result
+        except (OSError,ValueError,KeyError,TypeError,IndexError):
+            if host=='query2':raise
+
+def _chart(s,tf,host):
     iv,span=FRAMES[tf]
-    url='https://query1.finance.yahoo.com/v8/finance/chart/'+urllib.parse.quote(source(s),safe='=')+'?range='+span+'&interval='+iv
+    url='https://'+host+'.finance.yahoo.com/v8/finance/chart/'+urllib.parse.quote(source(s),safe='=')+'?range='+span+'&interval='+iv
     data=read(url)['chart']['result'][0]
     meta=data['meta']
     if meta['symbol']!=source(s) and not (s.startswith('USD') and meta['symbol']==s[3:]+'=X'):
@@ -37,6 +48,34 @@ def aggregate(rows,seconds):
     out=[]
     for t,o,h,l,c,v in rows:
         start=int(t//seconds)*seconds
+        if not out or out[-1][0]!=start:
+            out.append([start,o,h,l,c,v])
+        else:
+            row=out[-1]
+            row[2:]=max(row[2],h),min(row[3],l),c,row[5]+v
+    return out
+
+def archive(samples,history):
+    """Keep hourly sampled candles beyond the rolling raw observations."""
+    for s in SPOT:
+        rows=samples.get(s,[])
+        if not rows:continue
+        candles=history.setdefault(s,[])
+        fresh=aggregate(rows,3600)
+        if candles and fresh[0][0]<=candles[-1][0]:
+            fresh=[b for b in fresh if b[0]>=candles[-1][0]]
+            if not fresh:continue
+            if fresh[0][0]==candles[-1][0]:
+                fresh[0]=aggregate([candles.pop(),fresh[0]],3600)[0]
+        candles.extend(fresh)
+        del candles[:-30000]
+
+def calendar_bars(rows,tf):
+    from datetime import timezone,timedelta
+    out=[]
+    for t,o,h,l,c,v in rows:
+        dt=datetime.fromtimestamp(t,timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)
+        start=(dt.replace(day=1) if tf=='MN1' else dt-timedelta(days=dt.weekday())).timestamp()
         if not out or out[-1][0]!=start:
             out.append([start,o,h,l,c,v])
         else:
@@ -69,11 +108,42 @@ def contract(s,price,rates):
     fx=1 if currency=='USD' else rates['GBPUSD'] if currency=='GBP' else 1/rates['USD'+currency]
     return 100000,3 if currency=='JPY' else 5,fx
 
-def closed_bars(s,tf,now,quotes):
+SECONDS={'M15':900,'M30':1800,'H1':3600,'H4':14400,'D1':86400,'W1':604800,'MN1':2678400}
+
+def frame(s,term):
+    if term=='Kısa':
+        if s in SPOT or s in ('USDTRY','USDZAR','COFFEE','COCOA'):return 'H1'
+        if s in TR_STOCK or s in ('NATGAS','COPPER'):return 'M30'
+    if term=='Orta' and s in US+TR_STOCK:return 'H1'
+    return TERMS[term][0]
+
+def closed_bars(s,tf,now,quotes,history=None):
     t,p,bars=quotes[s]
-    seconds=next(v[1] for v in TERMS.values() if v[0]==tf)
+    seconds=SECONDS[tf]
     if s in SPOT:
-        bars=aggregate(bars,seconds)
+        # Only draw observed OHLC. Never fill missing periods with synthetic prices.
+        bars=(history or {}).get(s,bars)
+        bars=calendar_bars(bars,tf) if tf in ('W1','MN1') else aggregate(bars,seconds)
     elif tf!='M15':
         _,_,bars=yahoo(s,tf)
+    if tf=='MN1':
+        from datetime import timezone
+        dt=datetime.fromtimestamp(now,timezone.utc)
+        start=dt.replace(day=1,hour=0,minute=0,second=0,microsecond=0).timestamp()
+        return [b for b in bars if b[0]<start][-150:]
     return [b for b in bars if b[0]+seconds<=now][-150:]
+
+def reference():
+    """Daily FX sanity check only, never a price used for trade entry."""
+    from datetime import date
+    try:
+        data=read('https://api.frankfurter.dev/v1/latest?base=USD')
+        if data['base']=='USD' and 0<=(date.today()-date.fromisoformat(data['date'])).days<=4:
+            return dict(data['rates'],USD=1.)
+    except (OSError,ValueError,KeyError,TypeError):pass
+    return {}
+
+def sane(s,p,ref):
+    if s in SPOT or s in TICKERS or len(s)!=6:return True
+    if s[:3] not in ref or s[3:] not in ref:return True
+    return abs(p*ref[s[:3]]/ref[s[3:]]-1)<.04

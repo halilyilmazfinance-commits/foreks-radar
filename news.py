@@ -1,6 +1,7 @@
 import time, calendar, re, html
 from concurrent.futures import ThreadPoolExecutor
 from strategy import US,TR_STOCK
+from sources import feeds,indexed,domain,SITES
 
 FEEDS = {
     'NTV':'https://www.ntv.com.tr/ekonomi.rss',
@@ -48,14 +49,35 @@ def fetch(item):
         print(name,type(exc).__name__)
         return []
 
-def scan():
+CATALOG=feeds(FEEDS)
+PUBLISHER={name:domain(url) for name,url in CATALOG}
+def publisher(name):
+    host=PUBLISHER.get(name,name)
+    return next((d for d in ('federalreserve.gov','bls.gov','aa.com.tr','bbc.co.uk','cointelegraph.com','cnbc.com','dowjones.io') if host.endswith(d)),host)
+
+def scan(cycle=0):
+    priority={'federalreserve.gov','bls.gov','tcmb.gov.tr','eia.gov','ecb.europa.eu','bloomberght.com','trthaber.com','dunya.com','oilprice.com','foreks.com','cnbce.com'}
+    batch=[item for i,item in enumerate(CATALOG) if publisher(item[0]) in priority or i%4==cycle%4]
+    batch.extend((site,indexed(site)) for i,site in enumerate(SITES) if i%6==cycle%6)
+    print('Haber akışları',len(batch),'/',len(CATALOG)+len(SITES))
+
     with ThreadPoolExecutor(10) as pool:
-        return sorted([e for batch in pool.map(fetch,FEEDS.items()) for e in batch],reverse=True)
+        items=sorted([e for found in pool.map(fetch,batch) for e in found],reverse=True)
+    unique={}
+    for row in items:
+        key=re.sub(r'[^a-z0-9çğıöşü]+','',row[2].lower())[:100]
+        if key:unique.setdefault(key,row)
+    return list(unique.values())
 
 def context(s,items,now):
-    if len({i[1] for i in items if 0<=now-i[0]<86400})<2:
+    if len({publisher(i[1]) for i in items if 0<=now-i[0]<86400})<2:
         return None
     terms=[s,KEYS.get(s,s)]
+    if 'USD' in s or s in US+['NASDAQ','SP500']:
+        terms.append('abd (?:enflasyon|tüfe|istihdam)|us cpi|nonfarm payrolls|pce|powell|fomc')
+    if s in ('WTI','BRENT','NATGAS'):
+        terms.append('ham petrol|crude|eia|opec|hürmüz|hormuz')
+    if s in TR_STOCK:terms.append('borsa istanbul|bist 100|politika faizi')
     if s not in KEYS or s in ('XAUUSD','XAGUSD'):
         terms.extend(FX[k] for k in FX if k in s)
     if s in TR_STOCK:
@@ -64,20 +86,27 @@ def context(s,items,now):
         terms.append('fed|fomc')
     pattern=r'\b(?:'+'|'.join(terms)+r')\b'
     selected=None
+    best=-1
     for t,name,title,url in items:
         if not 0<=now-t<86400 or not re.search(pattern,title,re.I):
             continue
         if now-t<1800 and re.search('faiz|rate decision|fomc|cpi|tüfe|nonfarm|earnings|bilanço|saldırı|attack',title,re.I):
             return None
-        if selected:
-            continue
+        score=3*bool(re.search(r'\b(?:'+s+'|'+KEYS.get(s,s)+r')\b',title,re.I))
+        score+=2*bool(re.search('faiz|enflasyon|bilanço|stok|earnings|fomc|cpi|istihdam|opec|yaptırım|tarife',title,re.I))
+        score+=2*int(publisher(name).endswith(('.gov','.gov.tr','europa.eu')))
+        score+=max(0,3-(now-t)/7200)
+        if score<=best:continue
+        best=score
         if re.search('faiz|interest rate|fomc|fed|ecb|tcmb',title,re.I):
-            note='Faiz beklentilerindeki değişim oynaklığı artırabilir.'
+            note='Faiz beklentisi değişirse tahvil getirileri ve döviz talebi etkilenebilir.'
+        elif re.search('tüfe|enflasyon|cpi|nonfarm|istihdam',title,re.I):
+            note='Beklenti üstü veri faiz indirimi beklentisini zayıflatabilir.'
         elif re.search('inventory|stocks of crude|stok|opec',title,re.I):
             note='Arz beklentilerindeki değişim fiyatı etkileyebilir.'
         elif re.search('earnings|bilanço|kâr',title,re.I):
             note='Şirket sonuçları fiyat boşluğu riskini artırabilir.'
         else:
             note='Haberin yön etkisi teyit edilmedi.'
-        selected=f'{name} · {title[:145]}\n{note}\n{url[:350]}'
+        selected=f'{name} · {title[:145]}\n{note}\n{url if len(url)<=310 else "https://"+publisher(name)}'
     return selected or ''

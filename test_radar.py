@@ -27,7 +27,7 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(r['gain'],500,delta=1)
         self.assertGreater(r['entry'],r['sl'])
         self.assertIn(publish.WARNING,publish.caption(r))
-        self.assertEqual(Image.open(io.BytesIO(chart.draw(r,b,True))).size,(1440,1120))
+        self.assertEqual(Image.open(io.BytesIO(chart.draw(r,b,True))).size,(1500,1460))
     def test_short(self):
         a=dict(atr=2,level=101,sign=-1)
         r=levels(100,.1,a,.1,1,lambda p:(100-p)*100)
@@ -87,6 +87,37 @@ class Tests(unittest.TestCase):
             self.assertFalse(allowed(rows,'EURUSD',term,now))
         self.assertTrue(allowed(rows,'EURUSD','Kısa',now))
 
+    def test_directions(self):
+        r,_=sample()
+        self.assertIn('BUY ⬆️',publish.caption(r))
+        r.update(sign=-1,tf='H1')
+        self.assertIn('SELL ⬇️',publish.caption(r))
+        self.assertIn('H1',publish.caption(r))
+    def test_prices(self):
+        import market
+        self.assertTrue(market.sane('EURUSD',1.08,{'EUR':.93,'USD':1}))
+        self.assertFalse(market.sane('EURUSD',1.8,{'EUR':.93,'USD':1}))
+        self.assertEqual(market.frame('XAUUSD','Kısa'),'H1')
+        self.assertEqual(market.frame('EURUSD','Kısa'),'M15')
+        self.assertEqual(market.frame('THYAO','Kısa'),'M30')
+        with patch.object(market,'_chart',side_effect=[OSError(),(1,2,[])]) as f:
+            self.assertEqual(market.yahoo('USDJPY','M1')[1],2)
+            self.assertEqual(f.call_count,2)
+    def test_archive(self):
+        import market
+        a={}
+        rows={'XAGUSD':[[1,10,10,10,10,0],[100,9,9,9,9,0]]}
+        market.archive(rows,a)
+        rows['XAGUSD'].append([200,12,12,12,12,0])
+        market.archive(rows,a)
+        self.assertEqual(a['XAGUSD'],[[0,10,12,9,12,0]])
+        self.assertEqual(len(market.calendar_bars(a['XAGUSD'],'MN1')),1)
+    def test_publishers(self):
+        import news
+        self.assertEqual(news.publisher('Fed'),news.publisher('Fed konuşmaları'))
+        self.assertGreater(len(news.CATALOG),70)
+        self.assertEqual(len(news.CATALOG),len({u for n,u in news.CATALOG}))
+        self.assertIsNone(context('XAUUSD',[(9000,'Fed','Fed rate decision','a'),(9200,'Fed konuşmaları','Speech','b')],15000))
     def test_buffer(self):
         import os
         with patch.dict(os.environ,RADAR_BUFFER_KEY='test',RADAR_BUFFER_ORG='abc',RADAR_X_CHANNEL='fixture'),patch.object(publish.httpx,'post') as post:
