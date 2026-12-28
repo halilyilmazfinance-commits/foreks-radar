@@ -23,7 +23,8 @@ def yahoo(s,tf):
     url='https://query1.finance.yahoo.com/v8/finance/chart/'+urllib.parse.quote(source(s),safe='=')+'?range='+span+'&interval='+iv
     data=read(url)['chart']['result'][0]
     meta=data['meta']
-    if meta['symbol']!=source(s):raise ValueError('symbol')
+    if meta['symbol']!=source(s) and not (s.startswith('USD') and meta['symbol']==s[3:]+'=X'):
+        raise ValueError('symbol')
     quote=data['indicators']['quote'][0]
     bars=[]
     for t,*v in zip(data['timestamp'],*(quote[k] for k in ('open','high','low','close','volume'))):

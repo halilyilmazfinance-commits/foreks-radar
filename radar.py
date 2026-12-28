@@ -102,7 +102,22 @@ def fetch(s):
         print(s,type(e).__name__)
         return None
 
+def check_target():
+    import urllib.request,urllib.parse
+    token=os.environ['RADAR_TOKEN']
+    chat=os.environ['RADAR_CHAT']
+    try:
+        payload=urllib.parse.urlencode({'chat_id':chat,'user_id':int(token.split(':')[0])}).encode()
+        with urllib.request.urlopen('https://api.telegram.org/bot'+token+'/getChatMember',payload,timeout=15) as res:
+            member=json.load(res)['result']
+        if member['status']!='administrator' or not member['user']['is_bot']:
+            raise ValueError()
+    except Exception:
+        raise SystemExit('Telegram yönetici yetkisi doğrulanamadı.') from None
+    print('Telegram yönetici erişimi doğrulandı.')
+
 def run():
+    if live:check_target()
     records=db['records']
     now=time.time()
     if any('pending' in (r.get('message'),r.get('reply')) for r in records):
@@ -147,6 +162,7 @@ def run():
             records.append(r)
             send(r,caption(r),pic)
     db['records']=[r for r in records if not r.get('result') or now-r['start']<200*86400]
+    print('Tarama bitti. Açık senaryo sayısı',sum(not r.get('result') for r in records))
     save()
 
 if __name__=='__main__':
