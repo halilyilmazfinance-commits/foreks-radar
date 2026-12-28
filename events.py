@@ -31,6 +31,71 @@ def fomc(text):
                 yield datetime(int(year),m,end,14,tzinfo=NY).timestamp(),'FOMC'
             except ValueError:continue
 
+# Public release times from the official BLS iCalendar retrieved on 2026-12-28 UTC.
+# This snapshot is a fallback. Rescheduled releases may differ.
+BLS_FALLBACK = [[1799161200, "Job Openings and Labor Turnover Survey"],
+    [1799415000, "Employment Situation"],
+    [1799847000, "Consumer Price Index"],
+    [1799933400, "Producer Price Index"],
+    [1801229400, "Employment Cost Index"],
+    [1801580400, "Job Openings and Labor Turnover Survey"],
+    [1801834200, "Employment Situation"],
+    [1802352600, "Consumer Price Index"],
+    [1802439000, "Producer Price Index"],
+    [1804253400, "Employment Situation"],
+    [1804604400, "Job Openings and Labor Turnover Survey"],
+    [1804685400, "Consumer Price Index"],
+    [1804858200, "Producer Price Index"],
+    [1806415200, "Job Openings and Labor Turnover Survey"],
+    [1806669000, "Employment Situation"],
+    [1807619400, "Consumer Price Index"],
+    [1807705800, "Producer Price Index"],
+    [1809088200, "Employment Cost Index"],
+    [1809439200, "Job Openings and Labor Turnover Survey"],
+    [1809693000, "Employment Situation"],
+    [1810125000, "Consumer Price Index"],
+    [1810211400, "Producer Price Index"],
+    [1811944800, "Job Openings and Labor Turnover Survey"],
+    [1812112200, "Employment Situation"],
+    [1812630600, "Consumer Price Index"],
+    [1812717000, "Producer Price Index"],
+    [1814277600, "Job Openings and Labor Turnover Survey"],
+    [1814531400, "Employment Situation"],
+    [1815568200, "Consumer Price Index"],
+    [1815654600, "Producer Price Index"],
+    [1816950600, "Employment Cost Index"],
+    [1817301600, "Job Openings and Labor Turnover Survey"],
+    [1817555400, "Employment Situation"],
+    [1817901000, "Producer Price Index"],
+    [1817987400, "Consumer Price Index"],
+    [1819720800, "Job Openings and Labor Turnover Survey"],
+    [1819974600, "Employment Situation"],
+    [1820579400, "Producer Price Index"],
+    [1820925000, "Consumer Price Index"],
+    [1822744800, "Job Openings and Labor Turnover Survey"],
+    [1822998600, "Employment Situation"],
+    [1823517000, "Consumer Price Index"],
+    [1823603400, "Producer Price Index"],
+    [1824813000, "Employment Cost Index"],
+    [1825164000, "Job Openings and Labor Turnover Survey"],
+    [1825417800, "Employment Situation"],
+    [1825853400, "Consumer Price Index"],
+    [1826026200, "Producer Price Index"],
+    [1827673200, "Job Openings and Labor Turnover Survey"],
+    [1827840600, "Employment Situation"],
+    [1828445400, "Consumer Price Index"],
+    [1828877400, "Producer Price Index"]]
+
+def fallback(calendar,now):
+    current=calendar.get('BLS',{})
+    if now-current.get('time',0)<=172800 and current.get('rows'):return
+    remaining=[row for row in BLS_FALLBACK if row[0]>=now-3600]
+    if remaining:
+        calendar['BLS']={'rows':remaining,'time':0,'snapshot':'2026-12-28'}
+        print('BLS yedek takvimi 2026-12-28',len(remaining))
+    else:
+        calendar.pop('BLS',None)
+
 def refresh(db,now):
     calendar=db.setdefault('events',{})
     for name,url,parse in [('BLS',BLS,bls),('Fed',FOMC,fomc)]:
@@ -43,12 +108,16 @@ def refresh(db,now):
             calendar[name]={'time':now,'rows':rows}
         except (OSError,ValueError) as exc:
             print('Takvim erişimi',name,type(exc).__name__)
-    print('Takvim', {k:len(v['rows']) for k,v in calendar.items() if now-v['time']<172800})
+    fallback(calendar,now)
+    print('Takvim', {k:len(v['rows']) for k,v in calendar.items() if now-v['time']<172800 or v.get('snapshot')})
     return calendar
 
 def blocked(calendar,now):
     for name in ('Fed','BLS'):
         data=calendar.get(name,{})
+        if data.get('snapshot'):
+            for t,title in data['rows']:
+                if -1800<=now-t<=1800:return title
         if now-data.get('time',0)>172800 or not data.get('rows'):
             # Backup blackout during usual release hours if the official source is unavailable.
             dt=datetime.fromtimestamp(now,NY)

@@ -5,6 +5,17 @@ import radar,quality,events
 from test_radar import sample
 
 class QualityChecks(TestCase):
+    def test_backup(self):
+        calendar={}
+        t,title=events.BLS_FALLBACK[0]
+        events.fallback(calendar,t-1200)
+        self.assertEqual(events.blocked(calendar,t-1200),title)
+        online={'BLS':{'time':t,'rows':[(t,'Güncel')]}}
+        events.fallback(online,t)
+        self.assertEqual(online['BLS']['rows'][0][1],'Güncel')
+        events.fallback(calendar,events.BLS_FALLBACK[-1][0]+86400)
+        self.assertNotIn('BLS',calendar)
+
     def test_timezones(self):
         rows=list(events.bls('BEGIN:VEVENT\nSUMMARY:Employment Situation\nDTSTART;TZID=US-Eastern:20270702T083000\nEND:VEVENT'))
         self.assertEqual(datetime.fromtimestamp(rows[0][0],events.NY).utcoffset().total_seconds(),-14400)
