@@ -5,7 +5,7 @@ from math import isfinite
 from calendar import monthrange
 
 TR = timezone(timedelta(hours=3))
-# label, MT5 timeframe, seconds per candle, expiry, daily limit
+# label, timeframe, seconds per candle, expiry, daily limit
 TERMS = {
     'Kısa': ('M15', 900, 12*3600, 13),
     'Orta': ('H4', 14400, 5*86400, 5),
@@ -77,7 +77,7 @@ def analyse(bars):
     diff = [x-y for x,y in zip(c[-14:],c[-15:-1])]
     rsi = 100*sum(max(x,0) for x in diff)/(sum(map(abs,diff)) or 1)
     strength = rsi if sign>0 else 100-rsi
-    vol = bars[-1][5]/max(1,median(b[5] for b in prev))
+    vol = bars[-1][5]/max(1,median(b[5] for b in prev)) if any(b[5] for b in prev) else 1.0
     if not 53 <= strength <= 78 or vol < .85 or sign*(c[-1]-bars[-1][1]) < .2*atr:
         return
     return dict(sign=sign, atr=atr, rsi=rsi, level=level, vol=vol,

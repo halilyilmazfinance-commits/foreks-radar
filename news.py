@@ -3,6 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from strategy import US,TR_STOCK
 
 FEEDS = {
+    'NTV':'https://www.ntv.com.tr/ekonomi.rss',
+    'TRT Haber':'https://www.trthaber.com/ekonomi_articles.rss',
+    'AA':'https://www.aa.com.tr/tr/rss/default?cat=ekonomi',
     'Fed':'https://www.federalreserve.gov/feeds/press_monetary.xml',
     'ECB':'https://www.ecb.europa.eu/rss/press.html',
     'EIA':'https://www.eia.gov/rss/todayinenergy.xml',
@@ -46,7 +49,7 @@ def fetch(item):
         return []
 
 def scan():
-    with ThreadPoolExecutor(7) as pool:
+    with ThreadPoolExecutor(10) as pool:
         return sorted([e for batch in pool.map(fetch,FEEDS.items()) for e in batch],reverse=True)
 
 def context(s,items,now):

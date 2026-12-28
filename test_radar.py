@@ -55,38 +55,24 @@ class Tests(unittest.TestCase):
         self.assertIsNone(context('XAUUSD',items,10000))
         self.assertIn('Fed',context('XAUUSD',items,13000))
         self.assertIsNone(context('XAUUSD',items,100000))
-    def test_no_duplicate(self):
-        r=dict(message=13,cursor=1000,end=70,tp=105,sl=95,sign=1,entry=100,
-               symbol='WTI',name='WTI',digits=2)
-        with patch.multiple(radar,mt=Mock(),live=True,save=Mock(),create=True),patch.object(radar,'telegram',return_value=14) as post:
-            radar.mt.copy_ticks_range.return_value=[dict(time_msc=2000,bid=106,ask=107)]
-            radar.mt.order_calc_profit.return_value=600
-            radar.follow(r,4)
-            radar.follow(r,5)
+    def test_tp(self):
+        r=dict(symbol='XAUUSD',cursor=5,start=5,end=500,tp=105,sl=95,sign=1,gain=500,message=13)
+        with patch.object(radar,'send') as post:
+            quotes={'XAUUSD':(10,106,[[10,106,106,106,106,0]])}
+            radar.follow(r,20,quotes)
+            radar.follow(r,30,quotes)
             post.assert_called_once()
-            self.assertEqual(post.call_args.args[2],13)
-            self.assertEqual(r['pnl'],600)
-    def test_expiry(self):
-        r=dict(message=13,cursor=1000,end=5,name='WTI',symbol='WTI')
-        with patch.multiple(radar,mt=Mock(),send=Mock(),create=True):
-            radar.mt.copy_ticks_range.return_value=[]
-            with patch.object(radar,'save'):
-                radar.follow(r,10)
-            radar.send.assert_not_called()
-            self.assertEqual(r['result'],'Süre doldu')
-    def test_silent_stop_and_gap(self):
-        for gap in [False,True]:
-            r=dict(message=13,cursor=1000,end=70,tp=105,sl=95,sign=1,entry=100,
-                   symbol='WTI',name='WTI',digits=2,gap=gap)
-            with patch.multiple(radar,mt=Mock(),save=Mock(),send=Mock(),create=True):
-                radar.mt.copy_ticks_range.return_value=[dict(time_msc=2000,bid=94,ask=95),
-                                                       dict(time_msc=3000,bid=106,ask=107)]
-                radar.follow(r,4)
-                radar.follow(r,5)
-                self.assertEqual(r['result'],'Belirsiz' if gap else 'SL')
-                radar.send.assert_not_called()
-                radar.save.assert_called_once()
-
+            self.assertEqual(r['result'],'TP')
+    def test_silent(self):
+        for high,low,expected in [(105,94,'Belirsiz'),(103,94,'SL'),(103,99,'Süre doldu')]:
+            r=dict(symbol='WTI',cursor=5,start=5,end=500,tp=105,sl=95,sign=1)
+            with patch.object(radar,'send') as post,patch.object(radar.market,'yahoo',return_value=(0,0,[[60,100,high,low,100,0]])):
+                radar.follow(r,510,{})
+                post.assert_not_called()
+                self.assertEqual(r['result'],expected)
+    def test_contract(self):
+        self.assertEqual(radar.market.contract('EURUSD',1.1,{}),(100000,5,1))
+        self.assertEqual(radar.market.contract('XAUUSD',3000,{}),(100,2,1))
     def test_calendar(self):
         start=datetime(2027,8,31,16,30,tzinfo=TR).timestamp()
         self.assertEqual(datetime.fromtimestamp(deadline('6 ay',start),TR),

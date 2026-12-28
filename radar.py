@@ -1,202 +1,160 @@
-import os,time,json,sys,socket
+"""One independent scan per invocation, with encrypted persistent state."""
+import os, time, json, hashlib, base64, sys, subprocess
 from pathlib import Path
-from datetime import datetime,timezone
-from strategy import SYMBOLS,TR,TERMS,allowed,priority,analyse,levels,resolve,deadline
+from concurrent.futures import ThreadPoolExecutor
+from cryptography.fernet import Fernet
+from strategy import SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
 from publish import telegram,mirror,caption,WARNING
 from chart import draw
-import news
+import market, news
 
-def utc(t):
-    return datetime.fromtimestamp(t,timezone.utc)
-
-def profit(s,d,entry,p):
-    return mt.order_calc_profit(mt.ORDER_TYPE_BUY if d==1 else mt.ORDER_TYPE_SELL,s,1.,entry,p)
-
-def candidate(symbol,term,headline,now):
-    name=aliases.get(symbol,symbol)
-    if not mt.symbol_select(name,True):
-        return
-    info=mt.symbol_info(name)
-    tick=mt.symbol_info_tick(name)
-    if not info or getattr(info,'subscription_delay',False) or info.trade_mode!=getattr(mt,'SYMBOL_TRADE_MODE_FULL',4) or not tick or not (
-        0<=now-tick.time<=45 and 0<tick.bid<=tick.ask and info.volume_min<=1<=info.volume_max):
-        return
-    tf,period,_,_=TERMS[term]
-    raw=mt.copy_rates_from_pos(name,getattr(mt,'TIMEFRAME_'+tf),0,151)
-    if raw is None or len(raw)<101 or not 0<=now-int(raw[-1]['time'])<period:
-        return
-    bars=[[float(b[k]) for k in ('time','open','high','low','close','tick_volume')] for b in raw[:-1]]
-    if now-bars[-1][0]>2*period:
-        return
-    a=analyse(bars)
-    if not a:
-        return
-    d=a['sign']
-    entry=tick.ask if d==1 else tick.bid
-    plan=levels(entry,tick.ask-tick.bid,a,info.trade_tick_size,info.digits,
-                lambda p:profit(name,d,entry,p),info.trade_stops_level*info.point)
-    if not plan:
-        return
-    ratio=abs(plan['tp']-entry)/a['atr']
-    eta=term if term in ('3 ay','6 ay') else {'Kısa':('1–6 saat','6–12 saat'),'Orta':('1–3 gün','3–5 gün'),
-         'Uzun':('1–2 hafta','2–4 hafta')}[term][ratio>2.5]
-    return dict(**plan,**a,name=name,symbol=symbol,term=term,eta=eta,news=headline,
-                start=now,end=deadline(term,now),cursor=int(now*1000)),bars
+def storage():
+    key=os.environ['RADAR_TOKEN'].encode()
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b'foreks-radar-v2:'+key).digest()))
 
 def save():
+    if not live:return
     tmp=state.with_suffix('.tmp')
-    tmp.write_text(json.dumps(records,ensure_ascii=False),encoding='utf8')
+    tmp.write_bytes(storage().encrypt(json.dumps(db).encode()))
     tmp.replace(state)
+    if os.getenv('GITHUB_ACTIONS')=='true':
+        for args in (['add','radar.enc'],['commit','-qm','Radar checkpoint'],['push','origin','HEAD:main']):
+            subprocess.run(['git',*args],check=True,timeout=40)
 
 def send(r,text,image=None):
-    if image is None and r.get('result')!='TP':
+    if image is None and r.get('result')!='TP':return
+    if not live:
+        print('Önizleme',r['symbol'],r['term'])
         return
-    field='reply' if image is None else 'message'
+    field='message' if image else 'reply'
     r[field]='pending'
     save()
-    if live:
-        r[field]=telegram(text,image,r.get('message') if not image else None)
-    else:
-        print(text)
-        if image:
-            Path('preview.png').write_bytes(image)
-        r[field]='demo'
+    try:
+        r[field]=telegram(text,image,None if image else r['message'])
+    except Exception as exc:
+        print('Teslim doğrulanamadı',type(exc).__name__)
+        raise SystemExit(1)
+    if os.getenv('RADAR_STAGE')=='2' and (image or r.get('x_message')):
+        try:r['x_'+field]=mirror(text,image,r.get('x_message'))
+        except Exception:r['x_error']=field
     save()
-    if live and os.getenv('RADAR_STAGE')=='2' and (image or r.get('x_message')):
-        try:
-            r['x_'+field]=mirror(text,image,r.get('x_message'))
-            save()
-        except Exception as exc:
-            r['x_error']=field
-            save()
-            print('X aktarımı başarısız',type(exc).__name__)
 
-def follow(r,now):
-    if r.get('result') or r.get('message')=='pending':
-        return
-    until=min(now,r['end'])
-    # UTC quote history in bounded chunks, including recovery after restarts.
-    for _ in range(12):
-        start=r['cursor']/1000
-        if start>=until:
-            break
-        stop=min(start+900,until)
-        rows=mt.copy_ticks_range(r['name'],utc(start),utc(stop),mt.COPY_TICKS_ALL)
-        if rows is None:
-            return
-        hit=resolve(r,((int(t['time_msc']),float(t['bid']),float(t['ask'])) for t in rows
-                       if t['time_msc']<=stop*1000))
-        if stop-start>120 and (not len(rows) or int(rows[0]['time_msc'])>r['cursor']+120000):
-            r['gap']=True
-        if hit and r.get('gap'):
-            r['result']='Belirsiz'
-            save()
-            return
-        if hit:
-            status,p,t=hit
-            pnl=profit(r['name'],r['sign'],r['entry'],p)
-            r.update(result=status,exit=p,pnl=pnl,hit_ms=t)
-            if status!='TP':
-                save()
-                return
-            amount=f'{pnl:+.2f} USD' if pnl is not None else 'hesaplanamadı'
-            stamp=datetime.fromtimestamp(t/1000,TR).strftime('%d.%m %H:%M')
-            send(r,f"{r['symbol']} · {status} seviyesine ulaştı · {stamp} TSİ\n"
-                 f"İlk gözlenen fiyat {p:.{r['digits']}f} | 1 lot teorik brüt {amount}\n"
-                 'Teorik sonuç, masraflar hariç. Yalnız TP sonuçları paylaşılır.\n'+WARNING)
-            return
-        r['cursor']=int(stop*1000)
-        if stop>=r['end']:
-            r['result']='Süre doldu'
-            save()
-            return
+def candidate(s,term,headline,now,quotes,rates):
+    tf,period,_,_=TERMS[term]
+    bars=market.closed_bars(s,tf,now,quotes)
+    if not bars or now-bars[-1][0]>period*2.2:return
+    a=analyse(bars)
+    if not a:return
+    t,p,_=quotes[s]
+    unit,digits,fx=market.contract(s,p,rates)
+    p=round(p,digits)
+    plan=levels(p,0,a,10**-digits,digits,lambda v:(v-p)*a['sign']*unit*fx)
+    if not plan:return
+    ratio=abs(plan['tp']-p)/a['atr']
+    eta=term if term in ('3 ay','6 ay') else {
+        'Kısa':('1–6 saat','6–12 saat'),'Orta':('1–3 gün','3–5 gün'),
+        'Uzun':('1–2 hafta','2–4 hafta')}[term][ratio>2.5]
+    ref='Gold API' if s in market.SPOT else 'Yahoo Finance '+market.source(s)
+    return dict(**plan,**a,symbol=s,term=term,eta=eta,news=headline,unit=unit,fx=fx,
+                ref=ref,quote=t,start=now,end=deadline(term,now),cursor=now),bars
 
-def select(items,now):
-    best=None
-    for s in SYMBOLS:
-        headline=news.context(s,items,now)
-        if headline is None:
-            continue
-        for term in TERMS:
-            if not allowed(records,s,term,now):
-                continue
-            try:
-                pair=candidate(s,term,headline,now)
-                if pair:
-                    r,bars=pair
-                    rank=r['score']+priority(s,records,now)+(3 if term=='Kısa' else 0)
-                    if not best or rank>best[0]:
-                        best=rank,r,bars
-            except Exception as exc:
-                print(s,type(exc).__name__)
-    if best:
-        _,r,bars=best
-        pic=draw(r,bars)
-        tick=mt.symbol_info_tick(r['name'])
-        if not tick or time.time()-tick.time>45 or not 0<tick.bid<=tick.ask:
-            return
-        price=tick.ask if r['sign']==1 else tick.bid
-        if abs(price-r['entry'])>.1*r['atr'] or tick.ask-tick.bid>.16*r['atr']:
-            return
-        r['start']=time.time()
-        r['end']=deadline(r['term'],r['start'])
-        r['cursor']=int(r['start']*1000)
-        r['server']=mt.account_info().server
-        records.append(r)
-        send(r,caption(r),pic)
+def outcome(r,rows,now,period=60):
+    # Discard overlapping first minute for TP. A possible early stop invalidates the scenario.
+    for t,o,h,l,c,v in rows:
+        if t+period<=r['cursor'] or t>min(now,r['end']):continue
+        if t+period>now:break
+        up=r['sign']==1
+        stop=l<=r['sl'] if up else h>=r['sl']
+        target=h>=r['tp'] if up else l<=r['tp']
+        partial=t<r['start'] or t+period>r['end']
+        if stop and (target or partial):return 'Belirsiz'
+        if stop:return 'SL'
+        if target and not partial:
+            r['hit']=t
+            return 'TP'
+        r['cursor']=t+period if period else t+.001
+    if now>=r['end']:return 'Süre doldu'
+
+def follow(r,now,quotes):
+    if r.get('result') or r.get('message')=='pending':return
+    s=r['symbol']
+    if s in market.SPOT:
+        rows=quotes[s][2] if s in quotes else []
+        period=0
+    else:
+        _,_,rows=market.yahoo(s,'M1')
+        period=60
+    if now-r['cursor']>4*86400:
+        status='Belirsiz'
+    else:
+        status=outcome(r,rows,now,period)
+    if not status:return
+    r['result']=status
+    if status=='TP':
+        note='Örneklenen spot fiyat' if not period else '1 dakikalık referans mum'
+        send(r,f"{s} · TP {r['tp']} görüldü.\n{note} · 1 örnek lot brüt {r['gain']:+.2f} USD"
+             f" (giriş kuru).\nMasraflar hariç. Yalnız TP sonuçları paylaşılır.\n"+WARNING)
+
+def fetch(s):
+    try:
+        return market.spot(s,db['samples']) if s in market.SPOT else market.yahoo(s,'M15')
+    except Exception as e:
+        print(s,type(e).__name__)
+        return None
 
 def run():
-    if not mt.initialize(**({'path':os.environ['RADAR_MT5']} if os.getenv('RADAR_MT5') else {})):
-        raise SystemExit('MT5 terminalini açın.')
-    feed_time=scan_time=0
-    while True:
-        account=mt.account_info()
-        if not account or account.currency!='USD' or not mt.terminal_info().connected:
-            print('Bağlı USD hesap bekleniyor.')
-            time.sleep(15)
-            continue
-        if any(r.get('server')!=account.server for r in records):
-            raise SystemExit('MT5 sunucusu değişti. Kayıtları kontrol edin.')
-        now=time.time()
-        for r in records:
-            if 'pending' in (r.get('message'),r.get('reply')):
-                print('Teslim belirsiz, kaydı kontrol edin:',r['symbol'])
+    records=db['records']
+    now=time.time()
+    if any('pending' in (r.get('message'),r.get('reply')) for r in records):
+        raise SystemExit('Önceki teslim belirsiz. Çift yayın engellendi.')
+    # Rotate markets and timeframes to keep provider traffic low.
+    cycle=db.get('cycle',0)
+    db['cycle']=cycle+1
+    group=list(dict.fromkeys(list(market.SPOT)+['EURUSD','WTI','USDJPY','USDTRY','GBPUSD']+
+                              SYMBOLS[4+cycle%5::5]))
+    with ThreadPoolExecutor(5) as pool:
+        results=dict(zip(group,pool.map(fetch,group)))
+    now=time.time()
+    quotes={s:q for s,q in results.items() if q and 0<=now-q[0]<=300 and q[1]>0}
+    rates={s:q[1] for s,q in quotes.items()}
+    for r in records:
+        try:follow(r,now,quotes)
+        except (KeyError,ValueError,OSError) as e:print('Takip',type(e).__name__)
+    items=news.scan()
+    print('Güncel fiyat sayısı',len(quotes),'Haber kaynakları',sorted(set(i[1] for i in items)),flush=True)
+    best=None
+    for s in quotes:
+        headline=news.context(s,items,now)
+        if headline is None:continue
+        terms=['Kısa',('Orta','Uzun','3 ay','6 ay')[cycle%4]]
+        for term in terms:
+            if not allowed(records,s,term,now):continue
+            try:pair=candidate(s,term,headline,now,quotes,rates)
+            except Exception as e:
+                print('Veri',s,type(e).__name__)
                 continue
-            try:
-                follow(r,now)
-            except Exception as exc:
-                print(r['symbol'],type(exc).__name__)
-        if any(not r.get('result') for r in records):
-            save()
-        if now-feed_time>=600:
-            items=news.scan()
-            feed_time=now
-            print('Güncel kaynaklar:', sorted({i[1] for i in items}))
-        if now-scan_time>=180 and not any('pending' in (r.get('message'),r.get('reply')) for r in records):
-            scan_time=now
-            try:
-                select(items,time.time())
-            except Exception as exc:
-                print('Tarama/teslim hatası',type(exc).__name__)
-        time.sleep(15)
+            if not pair:continue
+            r,bars=pair
+            score=r['score']+priority(s,records,now)+(3 if term=='Kısa' else 0)
+            if not best or score>best[0]:best=score,r,bars
+    if best:
+        _,r,bars=best
+        q=fetch(r['symbol'])
+        if q and 0<=time.time()-q[0]<=300 and abs(q[1]-r['entry'])<=.1*r['atr']:
+            r['start']=r['cursor']=time.time()
+            r['end']=deadline(r['term'],r['start'])
+            pic=draw(r,bars)
+            records.append(r)
+            send(r,caption(r),pic)
+    db['records']=[r for r in records if not r.get('result') or now-r['start']<200*86400]
+    save()
 
 if __name__=='__main__':
-    import MetaTrader5 as mt
     from dotenv import load_dotenv
-    os.chdir(Path(__file__).resolve().parent)
     load_dotenv('radar.env')
     live='--live' in sys.argv
-    if live and os.getenv('RADAR_STAGE')=='2' and not all(os.getenv(k) for k in
-        ('RADAR_BUFFER_KEY','RADAR_BUFFER_ORG','RADAR_X_CHANNEL')):
-        raise SystemExit('İkinci aşama için ayrı Buffer yapılandırması eksik.')
-    if live and not all(os.getenv(k) for k in ['RADAR_CHAT','RADAR_TOKEN']):
-        raise SystemExit('radar.env dosyasında Telegram ayarları eksik.')
-    lock=socket.socket()
-    lock.bind(('127.0.0.1',48671))
-    aliases=json.loads(os.getenv('RADAR_SYMBOLS','{}'))
-    state=Path('live.json' if live else 'demo.json')
-    records=json.loads(state.read_text(encoding='utf8')) if state.exists() else []
-    try:
-        run()
-    finally:
-        mt.shutdown()
+    state=Path('radar.enc')
+    if live and not all(os.getenv(k) for k in ('RADAR_TOKEN','RADAR_CHAT')):
+        raise SystemExit('Telegram ayarları eksik.')
+    db=json.loads(storage().decrypt(state.read_bytes())) if live and state.exists() else {'records':[],'samples':{}}
+    run()

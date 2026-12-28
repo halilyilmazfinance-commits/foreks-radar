@@ -7,7 +7,8 @@ def caption(r):
         return f"{r[k]:.{r['digits']}f}"
     return (f"{r['symbol']} · {'ALIŞ' if r['sign']==1 else 'SATIŞ'} | {r['term'] if r['term'] in ('Kısa','Orta') else 'Uzun'} vade · {r['eta']}\n"
             f"Giriş {price('entry')} | TP {price('tp')} | SL {price('sl')}\n"
-            f"1 lot brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n"
+            f"{r.get('ref','Örnek')} · 1 örnek lot ×{r.get('unit',100)}\n"
+            f"Teorik brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n"
             f"{TERMS[r['term']][0]} · 20 mumluk {'direnç' if r['sign']==1 else 'destek'} kırıldı. "
             f"EMA 20/50 uyumlu. RSI {r['rsi']:.1f}.\n"
             +('Gündem · '+r['news']+'\n' if r['news'] else '')+

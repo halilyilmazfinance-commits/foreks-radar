@@ -23,7 +23,7 @@ def draw(r,bars,demo=False):
     d=r['sign']
     color=UP if d==1 else DOWN
     fmt=lambda t:datetime.fromtimestamp(t,TR).strftime('%d.%m  %H:%M')
-    label(50,50,'FOREKS  /  RADAR     +     '+('ÖRNEK VERİ' if demo else 'MT5'),26,GOLD,True)
+    label(50,50,'FOREKS  /  RADAR     +     '+('ÖRNEK VERİ' if demo else 'REFERANS FİYAT'),26,GOLD,True)
     label(1390,50,fmt(r['start'])+' TSİ',26,LIGHT,anchor='rm')
     label(50,125,r['symbol'],64,WHITE,True)
     label(495,125,'ALIŞ' if d==1 else 'SATIŞ',46,color,True)
@@ -60,14 +60,14 @@ def draw(r,bars,demo=False):
     label(55,815,'EMA 20',23,GOLD,True)
     label(205,815,'EMA 50',23,BLUE,True)
     label(385,815,'Kırılım  '+num(r['level']),24,LIGHT)
-    label(1390,815,f"RSI  {r['rsi']:.1f}      ATR  {num(r['atr'])}      Tik hacmi  {r['vol']:.2f}×",24,LIGHT,anchor='rm')
+    label(1390,815,f"RSI  {r['rsi']:.1f}      ATR  {num(r['atr'])}      Hacim¹  {r['vol']:.2f}×",24,LIGHT,anchor='rm')
     for i,(key,title,col) in enumerate([('entry','GİRİŞ',WHITE),('tp','HEDEF  /  TP',UP),('sl','STOP  /  SL',DOWN)]):
         left=40+460*i
         pen.rounded_rectangle((left,855,left+440,985),15,'#14263c')
         label(left+24,889,title,22,col,True)
         label(left+24,946,num(r[key]),39,col,True)
-    label(50,1030,f"1 lot  •  Brüt senaryo     TP  {r['gain']:+.2f} USD      SL  {r['loss']:+.2f} USD",28,WHITE,True)
-    label(50,1080,'Masraflar hariç. Yalnız TP sonuçları paylaşılır. Yatırım tavsiyesi değildir.',24,LIGHT)
+    label(50,1030,f"Örnek lot  •  Brüt senaryo     TP  {r['gain']:+.2f} USD      SL  {r['loss']:+.2f} USD",28,WHITE,True)
+    label(50,1080,'¹ Veri yoksa 1×. Yalnız TP sonuçları paylaşılır. Yatırım tavsiyesi değildir.',24,LIGHT)
     buf=io.BytesIO()
     img.save(buf,'PNG')
     return buf.getvalue()
