@@ -53,14 +53,12 @@ def bucket(s):
 
 def portfolio(records,s,d,now):
     active=[r for r in records if not r.get('result')]
-    if len(active)>=5:return False
     if any(bucket(r['symbol'])==bucket(s) and r['sign']==d for r in active):return False
     def usd(k,sign):
         return sign if k.startswith('USD') else -sign if k.endswith('USD') else 0
     exposure=usd(s,d)
     if exposure and sum(usd(r['symbol'],r['sign'])==exposure for r in active)>=2:return False
     losses=[r for r in records if r.get('result')=='SL' and day(r.get('closed',r['start']))==day(now)]
-    if len(losses)>=3:return False
     return not any(r['symbol']==s and now-r.get('closed',r['start'])<3*3600 for r in losses)
 
 def report(records):

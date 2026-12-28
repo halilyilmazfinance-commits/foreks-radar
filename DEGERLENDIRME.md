@@ -34,8 +34,8 @@ Tekrar çalıştırmak için bağımlılıkları kurup python replay.py prices k
 5. Son üç saatte açıkça gerçekleşmiş Fed ve ECB faiz kararları, ABD enflasyon sürprizi, OPEC üretim kararı ve ABD ham petrol stok sürprizi aranır. Aynı yönde en fazla bir saat arayla iki ayrı alan adı, farklı başlık ve farklı bağlantı gerekir. Bir ajans haberini aktaran iki site bağımsız teyit sayılmayabilir. Başlık eşlemesi sınırlıdır. Aynı başlığın tekrarları puan üretmez.
 6. Beklenti ifadeleri ve söylentiler yön desteği sağlamaz. Çelişki varsa aday elenir. İki kaynağın ortak olası etkisi teknik yönle tersse yayın bekler. Tek başına haberle pozisyon üretilmez. Örneğin aşağı yönlü ABD TÜFE sürprizi altın için yukarı yönlü bir hipotezdir. Getiriler farklı tepki verebilir.
 7. Fiyat kapanıştan 0,4 ATR uzaklaşmışsa veya varsayılan toplam maliyet ilk stop mesafesinin %18’ini aşıyorsa aday elenir. Gönderim öncesi fiyat tekrar alınır. 0,1 ATR’den fazla değişim varsa yayın yapılmaz. Bunlar kalibre edilmiş başarı olasılıkları değildir.
-8. En çok beş açık senaryo. Aynı yönde tek petrol, tek metal, tek ABD hisse grubu ve tek BIST grubu adayı. Aynı yönde en çok iki doğrudan USD maruziyeti. Korelasyon sabit sınıflarla yaklaşık izlenir. Toplam finansal risk garantisi yoktur.
-9. Zarar görülen üründe üç saat beklenir. Türkiye gününde üç SL sonrası yeni yayın bir sonraki güne kadar durur. Açıklar takip edilir. Başarılı ürünlerin geçmiş sonuçlarına göre lot artırılmaz.
+8. Açık senaryo sayısı için genel üst sınır yoktur. Aynı yönde tek petrol, tek metal, tek ABD hisse grubu ve tek BIST grubu adayı. Aynı yönde en çok iki doğrudan USD maruziyeti. Korelasyon sabit sınıflarla yaklaşık izlenir. Toplam finansal risk garantisi yoktur.
+9. Zarar görülen üründe üç saat beklenir. Günlük SL sayısı yayınları durdurmaz. Açıklar takip edilir. Başarılı ürünlerin geçmiş sonuçlarına göre lot artırılmaz.
 10. Teknik sıralama önce gelir. Yakın puanlarda teyitli yön, kısa vade ve ürün tercihi belirleyicidir. Günlük üst sınır 20 korunur. Yalnız doğrulanan TP ilk mesaja yanıtlanır. Sonuçlar gerçek alış satış gerçekleşmesi değildir.
 
 ## 3. Sessiz deney ve ölçüm
@@ -48,7 +48,7 @@ Sıkı yaklaşım Telegram’a hiç gönderilmez. Adaylar aynı akıştan geçer
 - Gövde oranı, ters fitil, ATR’ye göre fiyat sıçraması, olağan oynaklığa göre ATR ve varsa göreli hacim. Hacim yoksa hacim koşulu aranmaz.
 - Trend uyumu ve altı koşuldan en az beşi gerekir. Bu sayı olasılık değildir. Sonuç iyileşmiyorsa canlı yayına taşınmaz.
 
-Şifreli durumda gerçek yayınlar ve sessiz adaylar ayrı tutulur. Ürün, yön, vade, periyot ve sürüm kırılımlarında TP, SL, süre sonu, belirsiz, açık, tüm kapananlarda TP oranı, fiyatlanabilen örnek sayısı, ortalama ve toplam R, kâr faktörü ve maksimum düşüş hesaplanır. Fiyatlanamayan sonuçlar R hesabı dışında kalır. Dakikalık gözlemlerde üç dakikayı, spot gözlemlerde 45 dakikayı geçen boşluklar belirsizliğe neden olabilir. Normal seans kapanışı da bu sınıra girebilir. Spot gözlemler arasında kaçırılan temaslar tamamen tespit edilemez. Yalnız TP paylaşımlarından başarı oranı çıkarılamaz.
+Şifreli durumda gerçek yayınlar ve sessiz adaylar ayrı tutulur. Ürün, yön, vade, periyot ve sürüm kırılımlarında TP, SL, süre sonu, belirsiz, açık, tüm kapananlarda TP oranı, fiyatlanabilen örnek sayısı, ortalama ve toplam R, kâr faktörü ve maksimum düşüş hesaplanır. Fiyatlanamayan sonuçlar R hesabı dışında kalır. Dakikalık gözlemlerde üç dakikayı, spot gözlemlerde 45 dakikayı geçen boşluklar belirsizliğe neden olabilir. Takvimle eşleşen kapanış ve ilk açılış bu kontrolden ayrılır. Spot gözlemler arasında kaçırılan temaslar tamamen tespit edilemez. Yalnız TP paylaşımlarından başarı oranı çıkarılamaz.
 
 ## 4. Sonraki geliştirmelerin öncelik sırası
 

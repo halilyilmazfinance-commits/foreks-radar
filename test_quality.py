@@ -49,7 +49,7 @@ class QualityChecks(TestCase):
 
     def test_brake(self):
         rows=[dict(symbol='WTI',sign=1,start=3000,closed=4000,result='SL')]*3
-        self.assertFalse(quality.portfolio(rows,'EURUSD',1,5000))
+        self.assertTrue(quality.portfolio(rows,'EURUSD',1,5000))
         self.assertFalse(quality.portfolio(rows[:1],'WTI',1,5000))
         self.assertTrue(quality.portfolio(rows,'WTI',1,98000))
 

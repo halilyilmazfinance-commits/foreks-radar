@@ -31,6 +31,12 @@ Yerel deneme için Python 3.12, pip install -r requirements.txt, python -m unitt
 - 1 örnek lot, gerçek aracı kurum sözleşmesi değildir. Çarpan ve veri kaynağı ilk mesajda gösterilir. FX 100.000 birim, altın 100 ons, gümüş 5.000 ons, petrol 1.000 varil, hisse 100 adet. Ayrıntı market.py içindedir. Model giriş kurunu sabit tutar. Spread, komisyon, kayma ve swap hariçtir.
 - En az iki güncel haber akışı ve ilgili başlık kontrolü, EMA 20/50, 20 mumluk kırılım, RSI, ATR ve varsa hacim değerlendirilir. Hacim yoksa katsayı nötrdür. 500 USD brüt hedef ve risk, ATR sınırına uydurulur. Bu nedenle tutarlar çok farklı olabilir.
 - Kısa 1–12 saat (13), orta 1–5 gün (5), uzun 1–4 hafta veya 3 ya da 6 takvim ayı (toplam 2). Türkiye günü başına en fazla 20 yeni sinyal. En az 20 dakika ara verilir.
-- Sadece TP yanıtlanır. SL, belirsiz ve süresi dolan sonuçlar sessizdir. Her iki seviyeye tek mumda dokunulmuşsa kazanç yazılmaz. Örneklenen fiyatlar ve eksik mumlar nedeniyle sonuçlar gerçek işlem performansı değildir. Teslimi doğrulanamayan kayıt yeni gönderimleri durdurur.
+- Sadece TP yanıtlanır. SL, belirsiz ve süresi dolan sonuçlar sessizdir. Her iki seviyeye tek mumda dokunulmuşsa kazanç yazılmaz. Örneklenen fiyatlar ve eksik mumlar nedeniyle sonuçlar gerçek işlem performansı değildir. Teslimi doğrulanamayan ileti tekrar gönderilmez. Diğer ürünlerin taraması devam eder.
 
 Yatırım tavsiyesi değildir.
+
+## Seans ve sonuç takibi
+
+Yeni yayınlar Türkiye saatiyle hafta sonu durur. Her ürün için açık referans seansı, ilerleyen fiyat zaman damgası ve en fazla 300 saniyelik fiyat aranır. Hisseler ve endeksler için XNYS, XIST, XETR, vadeli ve spot ürünler için CMES veya ICE referans takvimleri kullanılır. Döviz için New York saatiyle pazar 17.00 ile cuma 17.00 arası ve Noel ile yılbaşı filtresi uygulanır. Takvimler yaklaşıktır. Ürüne özgü istisnai tatil ve kapanışlar farklı olabilir.
+
+Toplam açık sinyal ve günlük SL sayısına sınır yoktur. Günlük yeni yayın kotaları, aynı üründe SL sonrası üç saat bekleme ve korelasyon filtreleri sürer. Eski iletiler silinmez veya iptal edilmez. Vade kapalı seansta biterse ilk açılış fiyatı kontrol edilir. Sonraki hareketler vadeye eklenmez. Açılış TP veya SL ötesindeyse önce açılış esas alınır. Spot için kapanış ve açılışa en fazla 45 dakika uzaklıktaki örnekler kullanılır. Eksik seans verisiyle TP ilan edilmez. Yalnız TP, ilk Telegram iletisine yanıt olarak gönderilir. Bu bir referans fiyat gözlemidir, emir gerçekleşme teyidi değildir.
