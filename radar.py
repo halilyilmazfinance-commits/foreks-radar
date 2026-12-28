@@ -1,7 +1,7 @@
 import os,time,json,sys,socket
 from pathlib import Path
 from datetime import datetime,timezone
-from strategy import SYMBOLS,TR,TERMS,allowed,priority,analyse,levels,resolve
+from strategy import SYMBOLS,TR,TERMS,allowed,priority,analyse,levels,resolve,deadline
 from publish import telegram,mirror,caption,WARNING
 from chart import draw
 import news
@@ -21,7 +21,7 @@ def candidate(symbol,term,headline,now):
     if not info or getattr(info,'subscription_delay',False) or info.trade_mode!=getattr(mt,'SYMBOL_TRADE_MODE_FULL',4) or not tick or not (
         0<=now-tick.time<=45 and 0<tick.bid<=tick.ask and info.volume_min<=1<=info.volume_max):
         return
-    tf,period,expiry,_=TERMS[term]
+    tf,period,_,_=TERMS[term]
     raw=mt.copy_rates_from_pos(name,getattr(mt,'TIMEFRAME_'+tf),0,151)
     if raw is None or len(raw)<101 or not 0<=now-int(raw[-1]['time'])<period:
         return
@@ -38,10 +38,10 @@ def candidate(symbol,term,headline,now):
     if not plan:
         return
     ratio=abs(plan['tp']-entry)/a['atr']
-    eta={'Kısa':('1–6 saat','6–12 saat'),'Orta':('1–3 gün','3–5 gün'),
+    eta=term if term in ('3 ay','6 ay') else {'Kısa':('1–6 saat','6–12 saat'),'Orta':('1–3 gün','3–5 gün'),
          'Uzun':('1–2 hafta','2–4 hafta')}[term][ratio>2.5]
     return dict(**plan,**a,name=name,symbol=symbol,term=term,eta=eta,news=headline,
-                start=now,end=now+expiry,cursor=int(now*1000)),bars
+                start=now,end=deadline(term,now),cursor=int(now*1000)),bars
 
 def save():
     tmp=state.with_suffix('.tmp')
@@ -49,6 +49,8 @@ def save():
     tmp.replace(state)
 
 def send(r,text,image=None):
+    if image is None and r.get('result')!='TP':
+        return
     field='reply' if image is None else 'message'
     r[field]='pending'
     save()
@@ -88,23 +90,25 @@ def follow(r,now):
             r['gap']=True
         if hit and r.get('gap'):
             r['result']='Belirsiz'
-            send(r,r['symbol']+' · Veri boşluğu nedeniyle ilk temas doğrulanamadı.\n'+WARNING)
+            save()
             return
         if hit:
             status,p,t=hit
             pnl=profit(r['name'],r['sign'],r['entry'],p)
-            amount=f'{pnl:+.2f} USD' if pnl is not None else 'hesaplanamadı'
             r.update(result=status,exit=p,pnl=pnl,hit_ms=t)
+            if status!='TP':
+                save()
+                return
+            amount=f'{pnl:+.2f} USD' if pnl is not None else 'hesaplanamadı'
             stamp=datetime.fromtimestamp(t/1000,TR).strftime('%d.%m %H:%M')
             send(r,f"{r['symbol']} · {status} seviyesine ulaştı · {stamp} TSİ\n"
                  f"İlk gözlenen fiyat {p:.{r['digits']}f} | 1 lot teorik brüt {amount}\n"
-                 'Komisyon ve swap hariç. Gerçekleşmiş hesap sonucu değildir.\n'+WARNING)
+                 'Teorik sonuç, masraflar hariç. Yalnız TP sonuçları paylaşılır.\n'+WARNING)
             return
         r['cursor']=int(stop*1000)
         if stop>=r['end']:
             r['result']='Süre doldu'
-            note='Veri boşluğu var. Sonuç kesinleştirilemedi.' if r.get('gap') else 'TP veya SL teması gözlenmedi.'
-            send(r,f"{r['symbol']} · Süre doldu. {note}\n"+WARNING)
+            save()
             return
 
 def select(items,now):
@@ -135,6 +139,7 @@ def select(items,now):
         if abs(price-r['entry'])>.1*r['atr'] or tick.ask-tick.bid>.16*r['atr']:
             return
         r['start']=time.time()
+        r['end']=deadline(r['term'],r['start'])
         r['cursor']=int(r['start']*1000)
         r['server']=mt.account_info().server
         records.append(r)

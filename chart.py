@@ -27,7 +27,7 @@ def draw(r,bars,demo=False):
     label(1390,50,fmt(r['start'])+' TSİ',26,LIGHT,anchor='rm')
     label(50,125,r['symbol'],64,WHITE,True)
     label(495,125,'ALIŞ' if d==1 else 'SATIŞ',46,color,True)
-    label(1390,125,f"{r['term']} vade   /   {r['eta']}   /   {TERMS[r['term']][0]}",32,WHITE,True,'rm')
+    label(1390,125,f"{r['term'] if r['term'] in ('Kısa','Orta') else 'Uzun'} vade   /   {r['eta']}   /   {TERMS[r['term']][0]}",32,WHITE,True,'rm')
     pen.rounded_rectangle((40,192,1400,780),22,'#101f34')
     c=[b[4] for b in bars]
     lines=[ema(c,n)[-64:] for n in (20,50)]
@@ -67,7 +67,7 @@ def draw(r,bars,demo=False):
         label(left+24,889,title,22,col,True)
         label(left+24,946,num(r[key]),39,col,True)
     label(50,1030,f"1 lot  •  Brüt senaryo     TP  {r['gain']:+.2f} USD      SL  {r['loss']:+.2f} USD",28,WHITE,True)
-    label(50,1080,'Masraflar ve kayma hariç. Tahmini süre garanti değildir. Yatırım tavsiyesi değildir.',24,LIGHT)
+    label(50,1080,'Masraflar hariç. Yalnız TP sonuçları paylaşılır. Yatırım tavsiyesi değildir.',24,LIGHT)
     buf=io.BytesIO()
     img.save(buf,'PNG')
     return buf.getvalue()

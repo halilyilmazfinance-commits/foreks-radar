@@ -2,13 +2,16 @@
 from statistics import mean, median
 from datetime import datetime, timezone, timedelta
 from math import isfinite
+from calendar import monthrange
 
 TR = timezone(timedelta(hours=3))
 # label, MT5 timeframe, seconds per candle, expiry, daily limit
 TERMS = {
     'Kısa': ('M15', 900, 12*3600, 13),
     'Orta': ('H4', 14400, 5*86400, 5),
-    'Uzun': ('D1', 86400, 28*86400, 2)
+    'Uzun': ('D1', 86400, 28*86400, 2),
+    '3 ay': ('W1', 7*86400, None, 2),
+    '6 ay': ('MN1', 31*86400, None, 2)
 }
 CORE = 'XAUUSD XAGUSD WTI EURUSD'.split()
 MAIN = 'USDJPY NASDAQ DAX BRENT NATGAS'.split()
@@ -17,12 +20,24 @@ TR_STOCK = 'THYAO ASELS TUPRS BIMAS AKBNK GARAN KCHOL SISE EREGL SAHOL'.split()
 OTHER = 'COCOA XPDUSD USDZAR XPTUSD COPPER COFFEE GBPUSD USDCHF USDCAD AUDUSD NZDUSD EURJPY GBPJPY USDTRY EURGBP SP500'.split()
 SYMBOLS = CORE + MAIN + US + TR_STOCK + OTHER
 
+LONG = {'Uzun','3 ay','6 ay'}
+
+def deadline(term,start):
+    if TERMS[term][2] is not None:
+        return start+TERMS[term][2]
+    local=datetime.fromtimestamp(start,TR)
+    years,m=divmod(local.month-1+int(term.split()[0]),12)
+    year=local.year+years
+    last=monthrange(year,m+1)[1]
+    return local.replace(year=year,month=m+1,day=min(local.day,last)).timestamp()
+
 def day(t):
     return datetime.fromtimestamp(t, TR).date()
 
 def allowed(records, symbol, term, now):
     today = [r for r in records if day(r['start']) == day(now)]
-    if len(today) >= 20 or sum(r['term']==term for r in today) >= TERMS[term][3]:
+    group=LONG if term in LONG else {term}
+    if len(today) >= 20 or sum(r['term'] in group for r in today) >= TERMS[term][3]:
         return False
     if any(now-r['start'] < 1200 for r in records):
         return False

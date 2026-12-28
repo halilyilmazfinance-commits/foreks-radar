@@ -70,8 +70,37 @@ class Tests(unittest.TestCase):
         r=dict(message=13,cursor=1000,end=5,name='WTI',symbol='WTI')
         with patch.multiple(radar,mt=Mock(),send=Mock(),create=True):
             radar.mt.copy_ticks_range.return_value=[]
-            radar.follow(r,10)
+            with patch.object(radar,'save'):
+                radar.follow(r,10)
+            radar.send.assert_not_called()
             self.assertEqual(r['result'],'Süre doldu')
+    def test_silent_stop_and_gap(self):
+        for gap in [False,True]:
+            r=dict(message=13,cursor=1000,end=70,tp=105,sl=95,sign=1,entry=100,
+                   symbol='WTI',name='WTI',digits=2,gap=gap)
+            with patch.multiple(radar,mt=Mock(),save=Mock(),send=Mock(),create=True):
+                radar.mt.copy_ticks_range.return_value=[dict(time_msc=2000,bid=94,ask=95),
+                                                       dict(time_msc=3000,bid=106,ask=107)]
+                radar.follow(r,4)
+                radar.follow(r,5)
+                self.assertEqual(r['result'],'Belirsiz' if gap else 'SL')
+                radar.send.assert_not_called()
+                radar.save.assert_called_once()
+
+    def test_calendar(self):
+        start=datetime(2027,8,31,16,30,tzinfo=TR).timestamp()
+        self.assertEqual(datetime.fromtimestamp(deadline('6 ay',start),TR),
+                         datetime(2028,2,29,16,30,tzinfo=TR))
+        self.assertEqual(day(deadline('3 ay',start)).isoformat(),'2027-11-30')
+        self.assertEqual(deadline('Uzun',start),start+28*86400)
+
+    def test_long_cap(self):
+        now=datetime(2027,8,31,16,30,tzinfo=TR).timestamp()
+        rows=[dict(symbol='WTI',term=t,start=now-4000) for t in ('3 ay','Uzun')]
+        for term in LONG:
+            self.assertFalse(allowed(rows,'EURUSD',term,now))
+        self.assertTrue(allowed(rows,'EURUSD','Kısa',now))
+
     def test_buffer(self):
         import os
         with patch.dict(os.environ,RADAR_BUFFER_KEY='test',RADAR_BUFFER_ORG='abc',RADAR_X_CHANNEL='fixture'),patch.object(publish.httpx,'post') as post:

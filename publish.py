@@ -5,13 +5,13 @@ WARNING='Yatırım tavsiyesi değildir.'
 def caption(r):
     def price(k):
         return f"{r[k]:.{r['digits']}f}"
-    return (f"{r['symbol']} · {'ALIŞ' if r['sign']==1 else 'SATIŞ'} | {r['term']} vade · {r['eta']}\n"
+    return (f"{r['symbol']} · {'ALIŞ' if r['sign']==1 else 'SATIŞ'} | {r['term'] if r['term'] in ('Kısa','Orta') else 'Uzun'} vade · {r['eta']}\n"
             f"Giriş {price('entry')} | TP {price('tp')} | SL {price('sl')}\n"
             f"1 lot brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n"
             f"{TERMS[r['term']][0]} · 20 mumluk {'direnç' if r['sign']==1 else 'destek'} kırıldı. "
             f"EMA 20/50 uyumlu. RSI {r['rsi']:.1f}.\n"
             +('Gündem · '+r['news']+'\n' if r['news'] else '')+
-            'Süre tahminidir. Masraflar hariç.\n'+WARNING)
+            'Süre tahminidir. Masraflar hariç. Yalnız TP sonuçları paylaşılır.\n'+WARNING)
 
 def telegram(text,image=None,parent=None):
     data=dict(chat_id=os.environ['RADAR_CHAT'])
