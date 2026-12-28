@@ -11,6 +11,7 @@ def caption(r):
             f"Teorik brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n"
             f"{r.get('tf',TERMS[r['term']][0])} · 20 mumluk {'direnç' if r['sign']==1 else 'destek'} {price('level')} seviyesinde kırıldı. "
             f"EMA 20/50 uyumlu. RSI {r['rsi']:.1f}.\n"
+            +('İki kaynakta aynı yön · '+r['event']+'\n' if r.get('event') else '')
             +('Gündem · '+r['news']+'\n' if r['news'] else '')+
             'Süre tahminidir. Masraflar hariç. Yalnız TP sonuçları paylaşılır.\n'+WARNING)
 

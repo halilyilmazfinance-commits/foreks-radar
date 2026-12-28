@@ -1,4 +1,6 @@
 # krncislm
+ 
+[İşlem kuralları, geçmiş test ve geliştirme planı](DEGERLENDIRME.md)
 
 Telegram için otomatik piyasa senaryoları. Aracı kurum terminaline bağlanmaz, emir vermez. İlk aşama yalnız Telegram içindir. Kâr veya günlük sinyal garantisi yoktur.
 

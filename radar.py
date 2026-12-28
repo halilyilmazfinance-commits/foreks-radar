@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet
 from strategy import SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
 from publish import telegram,mirror,caption,WARNING
 from chart import draw
-import market, news
+import market, news, quality, events
 
 def storage():
     key=os.environ['RADAR_TOKEN'].encode()
@@ -44,6 +44,7 @@ def candidate(s,term,headline,now,quotes,rates):
     period=market.SECONDS[tf]
     bars=market.closed_bars(s,tf,now,quotes,db.get('hourly'))
     if not bars or now-bars[-1][0]>period*2.2:return
+    if any(x[0]>=y[0] for x,y in zip(bars,bars[1:])):return
     a=analyse(bars)
     if not a:return
     t,p,_=quotes[s]
@@ -51,46 +52,74 @@ def candidate(s,term,headline,now,quotes,rates):
     p=round(p,digits)
     plan=levels(p,0,a,10**-digits,digits,lambda v:(v-p)*a['sign']*unit*fx)
     if not plan:return
+    cost=quality.friction(s,p)
+    q=quality.setup(bars,a,plan,cost)
+    # Only the cost ceiling is a hard filter. Experimental indicators are tracked separately.
+    if cost>.18*abs(p-plan['sl']) or abs(p-bars[-1][4])>.4*a['atr']:return
+    a.update(cost_r=round(cost/abs(p-plan['sl']),5),strong=False,quality=0)
+    if q:a.update(q)
     ratio=abs(plan['tp']-p)/a['atr']
     eta=term if term in ('3 ay','6 ay') else {
         'Kısa':('1–6 saat','6–12 saat'),'Orta':('1–3 gün','3–5 gün'),
         'Uzun':('1–2 hafta','2–4 hafta')}[term][ratio>2.5]
     ref='Gold API (örneklenmiş)' if s in market.SPOT else 'Yahoo Finance '+market.source(s)
     return dict(**plan,**a,symbol=s,term=term,eta=eta,news=headline,unit=unit,fx=fx,
-                ref=ref,tf=tf,quote=t,start=now,end=deadline(term,now),cursor=now),bars
+                ref=ref,tf=tf,quote=t,version=3,bar=bars[-1][0],start=now,end=deadline(term,now),cursor=now),bars
 
 def outcome(r,rows,now,period=60):
     # Discard overlapping first minute for TP. A possible early stop invalidates the scenario.
     for t,o,h,l,c,v in rows:
         if t+period<=r['cursor'] or t>min(now,r['end']):continue
         if t+period>now:break
+        if t<r['cursor'] and period==0:continue
+        if not 0<l<=min(o,c)<=max(o,c)<=h: return 'Belirsiz'
+        # A multi-minute hole during a continuous observation period invalidates first-touch claims.
+        if period and t-r['cursor']>180:
+            r['gap']=True
+        if not period and t-r['cursor']>2700:
+            r['gap']=True
+        if t+period<=r['end']:
+            r['last_price']=c
+            r['last_time']=t+period
         up=r['sign']==1
         stop=l<=r['sl'] if up else h>=r['sl']
         target=h>=r['tp'] if up else l<=r['tp']
         partial=t<r['start'] or t+period>r['end']
-        if stop and (target or partial):return 'Belirsiz'
-        if stop:return 'SL'
+        if (stop or target) and (r.get('gap') or partial or (stop and target)):return 'Belirsiz'
+        if stop:
+            r['stop_exec']=min(o,r['sl']) if up else max(o,r['sl'])
+            return 'SL'
         if target and not partial:
             r['hit']=t
             return 'TP'
         r['cursor']=t+period if period else t+.001
-    if now>=r['end']:return 'Süre doldu'
+    if now>=r['end']:
+        if r.get('gap') or r['end']-r.get('last_time',0)>(180 if period else 2700):return 'Belirsiz'
+        return 'Süre doldu'
 
-def follow(r,now,quotes):
+def follow(r,now,quotes,cache=None):
     if r.get('result') or r.get('message')=='pending':return
     s=r['symbol']
     if s in market.SPOT:
         rows=quotes[s][2] if s in quotes else []
         period=0
     else:
-        _,_,rows=market.yahoo(s,'M1')
+        if cache is None:cache={}
+        if s not in cache:cache[s]=market.yahoo(s,'M1')[2]
+        rows=cache[s]
         period=60
     if now-r['cursor']>4*86400:
         status='Belirsiz'
     else:
         status=outcome(r,rows,now,period)
     if not status:return
-    r['result']=status
+    r.update(result=status,closed=now)
+    if status!='Belirsiz' and 'entry' in r:
+        price={'TP':r['tp'],'SL':r.get('stop_exec',r['sl']),'Süre doldu':r.get('last_price')}[status]
+        if price is not None:
+            risk=abs(r['entry']-r['sl'])
+            r['net_r']=round(r['sign']*(price-r['entry'])/risk-r.get('cost_r',0),5)
+    if r.get('shadow'):return
     if status=='TP':
         note='Örneklenen spot fiyat' if not period else '1 dakikalık referans mum'
         send(r,f"{s} · {'BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'} · TP {r['tp']} görüldü.\n{note} · 1 örnek lot brüt {r['gain']:+.2f} USD"
@@ -121,8 +150,7 @@ def run():
     if live:check_target()
     records=db['records']
     now=time.time()
-    if any('pending' in (r.get('message'),r.get('reply')) for r in records):
-        raise SystemExit('Önceki teslim belirsiz. Çift yayın engellendi.')
+    pending=any('pending' in (r.get('message'),r.get('reply')) for r in records)
     # Rotate markets and timeframes to keep provider traffic low.
     cycle=db.get('cycle',0)
     db['cycle']=cycle+1
@@ -135,44 +163,71 @@ def run():
     market.archive(db['samples'],db.setdefault('hourly',{}))
     daily=market.reference()
     quotes={s:q for s,q in quotes.items() if market.sane(s,q[1],daily)}
-    rates={s:q[1] for s,q in quotes.items()}
-    for r in records:
-        try:follow(r,now,quotes)
-        except (KeyError,ValueError,OSError) as e:print('Takip',type(e).__name__)
+    shadow=db.setdefault('shadow',[])
+    history={}
+    for r in records+shadow:
+        try:follow(r,now,quotes,history)
+        except (KeyError,ValueError,OSError,IndexError,TypeError) as e:
+            print('Takip',type(e).__name__)
+            if now>r['end']+3600:r.update(result='Belirsiz',closed=now)
+    calendar=events.refresh(db,now)
     items=news.scan(cycle)
     active=sorted(set(i[1] for i in items))
     # Keep headlines from rotating feeds until next fetch, never past the freshness window.
     cached=[tuple(i) for i in db.get('brief',[]) if 0<=time.time()-i[0]<5400]
-    db['brief']=items=sorted({i[3]:i for i in cached+items}.values(),reverse=True)[:350]
+    items=sorted({i[3]:i for i in cached+items}.values(),reverse=True)
+    db['brief']=[i for i in items if 0<=time.time()-i[0]<5400][:500]
 
     now=time.time()
     quotes={s:q for s,q in quotes.items() if 0<=now-q[0]<=300}
     print('Güncel fiyat sayısı',len(quotes),'Haber kaynakları',active,flush=True)
-    best=None
-    for s in quotes:
+    best=trial=None
+    rates={s:q[1] for s,q in quotes.items()}
+    gate=events.blocked(calendar,now)
+    if gate or pending:print('Yeni sinyal bekliyor',gate or 'teslim kontrolü')
+    for s in ([] if gate or pending else quotes):
+        view,label,conflict=events.bias(s,items,now)
+        if conflict:continue
         headline=news.context(s,items,now)
         if headline is None:continue
         terms=['Kısa',('Orta','Uzun','3 ay','6 ay')[cycle%4]]
         for term in terms:
-            if not allowed(records,s,term,now):continue
+            if not (allowed(records,s,term,now) or allowed(shadow,s,term,now)):continue
             try:pair=candidate(s,term,headline,now,quotes,rates)
             except Exception as e:
                 print('Veri',s,type(e).__name__)
                 continue
             if not pair:continue
             r,bars=pair
-            score=r['score']+priority(s,records,now)+(3 if term=='Kısa' else 0)
-            if not best or score>best[0]:best=score,r,bars
+            if view and view!=r['sign']:continue
+            if view:r['event']=label
+            # Product preference only breaks ties between similar technical readings.
+            rank=(round(r['score'],1),int(bool(view)),term=='Kısa',priority(s,records,now))
+            if (allowed(records,s,term,now) and quality.portfolio(records,s,r['sign'],now)
+                    and (not best or rank>best[0])):best=rank,r,bars
+            if (r['strong'] and allowed(shadow,s,term,now) and quality.portfolio(shadow,s,r['sign'],now)
+                    and (not trial or rank>trial[0])):trial=rank,dict(r,shadow=True)
+    if trial and not events.blocked(calendar,time.time()):
+        r=trial[1]
+        fresh=fetch(r['symbol'])
+        if fresh and 0<=time.time()-fresh[0]<=300 and abs(fresh[1]-r['entry'])<=.1*r['atr']:
+            r['start']=r['cursor']=time.time()
+            r['end']=deadline(r['term'],r['start'])
+            shadow.append(r)
     if best:
         _,r,bars=best
         q=fetch(r['symbol'])
-        if q and 0<=time.time()-q[0]<=300 and abs(q[1]-r['entry'])<=.1*r['atr']:
+        if (q and 0<=time.time()-q[0]<=300 and 0<=time.time()-r['quote']<=300
+                and not events.blocked(calendar,time.time()) and market.sane(r['symbol'],q[1],daily)
+                and abs(q[1]-r['entry'])<=.1*r['atr']):
             r['start']=r['cursor']=time.time()
             r['end']=deadline(r['term'],r['start'])
             pic=draw(r,bars)
             records.append(r)
             send(r,caption(r),pic)
-    db['records']=[r for r in records if not r.get('result') or now-r['start']<200*86400]
+    for name,rows in [('records',records),('shadow',shadow)]:
+        db[name]=[r for r in rows if not r.get('result') or now-r.get('closed',r['start'])<365*86400]
+        db.setdefault('stats',{})[name]=quality.breakdown(db[name])
     print('Tarama bitti. Açık senaryo sayısı',sum(not r.get('result') for r in records))
     save()
 
