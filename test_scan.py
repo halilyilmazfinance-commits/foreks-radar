@@ -89,6 +89,7 @@ class Horizon(unittest.TestCase):
                                  (v6,'trends',dict.fromkeys(v6.FRAMES,1))]:
                 stack.enter_context(patch.object(obj,attr,return_value=val))
             stack.enter_context(patch.object(radar,'fetch',side_effect=quote))
+            stack.enter_context(patch.object(radar.selection,'ready',return_value=True))
             post=stack.enter_context(patch.object(radar,'send'))
             radar.run()
             self.assertEqual(post.call_count,1)

@@ -7,7 +7,7 @@ from calendar import monthrange
 TR = timezone(timedelta(hours=3))
 # label, timeframe, seconds per candle, expiry, daily limit
 TERMS = {
-    'Kısa': ('M15', 900, 12*3600, 13),
+    'Kısa': ('M15', 900, 12*3600, 20),
     'Orta': ('H4', 14400, 5*86400, 5),
     'Uzun': ('D1', 86400, 28*86400, 2),
     '3 ay': ('W1', 7*86400, None, 2),

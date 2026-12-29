@@ -6,13 +6,20 @@ Telegram için otomatik piyasa senaryoları. Aracı kurum terminaline bağlanmaz
 
 [BUY ⬆️ örneği](ornek.png) · [SELL ⬇️ örneği](sell.png) — her iki görsel de test verisinden üretilmiştir.
 
+## Günlük hedef ve seçim
+Türkiye gününde hedef ve üst sınır 20 yayındır. Her turda geçmiş seçim listesinden bağımsız olarak yeni fiyatlarla en az 20 farklı ürün ve grafik kombinasyonunda giriş, hedef ve stop planı aranır. Kırılımı bekleyen koşullu planlar bu sayıya dahildir. Bunlar tetiklenmiş sinyal veya gerçekleşmiş işlem sayılmaz. Yeterli plan yoksa ya da hiçbir aday kontrolleri geçmiyorsa o turda yayın yapılmaz.
+
+- Kapanmış mumda doğrulanan adaylar puanlanır. İlk stratejiye ek olarak EMA dönüş testinde güçlü yapı, fiyat alanı, en az üç uyumlu vade, teyit trendi, gövde ve gösterge uyumu aranır. Bu ek yöntemin canlı başarı oranı henüz ölçülmedi.
+- 70 puan altı yayımlanmaz. Son kontrollerden sonra yüksek puan, düşük tahmini maliyet, vade uyumu, doğrulanmış haber ve ürün önceliği sırasıyla tek seçim yapılır. Puan başarı olasılığı değildir.
+- Karşılaştırma sayıları, eleme gerekçeleri ve günlük gerçekleşme, özel raporda görünür. Her paylaşım arasında en az 20 dakika bulunur. Süre, veri ve risk kontrolleri nedeniyle günlük sayı 20'den düşük olabilir.
+
 ## Haber ve grafik seçimi
 
 78 farklı doğrudan akış ve 43 alan adı sorgusu tanımlıdır. Kritik yayıncılar her turda, diğerleri 4 veya 6 turda bir denenir. Erişilemeyen veya eski bilgi içeren akışlar atlanır. Güncel yayıncı sayısı her turun kaydında bulunur. Haberler ürün ilgisi, tazelik, resmî kaynak ve olay türüne göre sıralanır. İki yayıncı şartı veri akışının geneli içindir. Tekil haberin ikinci bir kaynaktan doğrulandığı anlamına gelmez. Başlıklar yön garantisi vermez.
 
 | Vade | Fiyat grafiği |
 |---|---|
-| Kısa | Ana pariteler, petrol, ABD hisseleri ve endeksler M15. BIST hisseleri, doğal gaz ve bakır M30. Spot metaller, USDTRY, USDZAR, kakao ve kahve H1 |
+| Kısa | Spot metaller H1. Diğerlerinde M5, M15, M30 ve H1. Aynı grafiğe iki vade denk gelirse tek kez değerlendirilir. |
 | Orta | Hisseler H1, diğerleri H4 |
 | Uzun | D1, üç aylık W1, altı aylık MN1 |
 
@@ -30,7 +37,7 @@ Yerel deneme için Python 3.12, pip install -r requirements.txt, python -m unitt
 - Diğer ürünler dönüşümlü olarak Yahoo Finance grafik akışından izlenir. Veri sağlayıcı erişimi ve yayın hakları kullanıcı tarafından kontrol edilmelidir. CL=F, BZ=F ve NG=F gibi semboller vadeli kontrat referanslarıdır. Endeks ve hisse listeleri sabittir. Fiyatlar işlem yapılabilir kotasyon garantisi taşımaz. Gecikmesi 5 dakikayı aşan fiyatla yeni sinyal açılmaz. Bazı piyasalar sürekli gecikmeli olduğu için hiç sinyal üretmeyebilir.
 - 1 örnek lot, gerçek aracı kurum sözleşmesi değildir. Çarpan ve veri kaynağı ilk mesajda gösterilir. FX 100.000 birim, altın 100 ons, gümüş 5.000 ons, petrol 1.000 varil, hisse 100 adet. Ayrıntı market.py içindedir. Model giriş kurunu sabit tutar. Spread, komisyon, kayma ve swap hariçtir.
 - En az iki güncel haber akışı ve ilgili başlık kontrolü, EMA 20/50, 20 mumluk kırılım, RSI, ATR ve varsa hacim değerlendirilir. Hacim yoksa katsayı nötrdür. 500 USD brüt hedef ve risk, ATR sınırına uydurulur. Bu nedenle tutarlar çok farklı olabilir.
-- Kısa 1–12 saat (13), orta 1–5 gün (5), uzun 1–4 hafta veya 3 ya da 6 takvim ayı (toplam 2). Türkiye günü başına en fazla 20 yeni sinyal. En az 20 dakika ara verilir.
+- Kısa 1–12 saat (20), orta 1–5 gün (5), uzun 1–4 hafta veya 3 ya da 6 takvim ayı (toplam 2). Türkiye günü başına en fazla 20 yeni sinyal. En az 20 dakika ara verilir.
 - Sadece TP yanıtlanır. SL, belirsiz ve süresi dolan sonuçlar sessizdir. Her iki seviyeye tek mumda dokunulmuşsa kazanç yazılmaz. Örneklenen fiyatlar ve eksik mumlar nedeniyle sonuçlar gerçek işlem performansı değildir. Teslimi doğrulanamayan ileti tekrar gönderilmez. Diğer ürünlerin taraması devam eder.
 
 Yatırım tavsiyesi değildir.
@@ -45,7 +52,7 @@ Toplam açık sinyal ve günlük SL sayısına sınır yoktur. Günlük yeni yay
 
 Puan 0–100 arası bir seçim ölçüsüdür. Kazanma olasılığı vermez. Trend 15, dört mumluk üst zaman grupları 15, destek ve direnç 10, likidite 10, momentum 10, haber ve temel faktörler 15, risk/getiri 10, hacim 5, oynaklık 5 ve seans 5 puan getirir. Eşleşen zaman aralıklarında en az 20 ortak getiri varsa yönlü korelasyon ve ortak USD riski için en fazla 10 puan düşülür. Fiyat, seans, haber, maliyet ve portföy kontrolleri sürer.
 
-- Canlı adaylarda V4 kırılım şartı ve en az 70 puan aranır. 90 ve üzeri Elite, 80–89 Güçlü, 70–79 Standart. Her taramada en yüksek sıralı uygun aday seçilir.
+- Canlı adaylarda kırılım veya teyitli trend dönüş testi ve en az 70 puan aranır. 90 ve üzeri Elite, 80–89 Güçlü, 70–79 Standart. Her taramada en yüksek sıralı uygun aday seçilir.
 - Deneysel rejimler yalnız sessiz seçim havuzuna girer. Her taramada en çok bir uygun sessiz aday seçilir. Eş zamanlı alternatif ATR hedefleri ayrı izlenir. Laboratuvar otomatik kural değiştiremez. 70 altı elenir.
 - Yapı ve likidite için mekanik fiyat örüntüleri kullanılır. Arz ve talep şeritleri 20 mumluk uçların 0,2 ATR çevresidir. Bunlar bekleyen emir ölçümü değildir. Hacimsiz veride VWAP ve hacim puanı verilmez.
 - Yahoo Finance üzerinden uygun olduğunda DXY, ABD 10 yıllık tahvil getirisi, VIX, Brent, sektör fonları ve BIST endekslerinin son tamamlanmış bir saatlik yönü izlenir. İlgili şirket, Fed, ECB, TCMB, OPEC, stok ve talep haberlerinde iki farklı yayıncı filtresi uygulanır. Gündem başlığı tek kaynaklı olabilir. KAP taraması endekslenmiş haberlerle sınırlıdır. Eksik faktör yön puanı getirmez.
@@ -100,7 +107,7 @@ ABD Hazinesi günlük 2 ve 10 yıllık nominal, 10 yıllık reel getiri değişi
 Geçmiş testte yalnız USDJPY için Yahoo'nun JPY=X ve USDJPY=X adları kabul edilir. 20 Ekim–28 Aralık 2026 aralığında 10 ürün için düzeltilmiş karşılaştırma tekrarlandı. Son dönem 1R grubunda 16 adaydan 6 TP, 8 SL, 2 belirsiz sonuç çıktı. Fiyatlanan 14 senaryoda tahmini ortalama −0,2191 R ve toplam −3,067 R elde edildi. Bu teknik test canlı V6'nın tamamını kapsamaz.
 
 ### V6 tarama ve yedekler
-Bir görev 10 dakika arayla en fazla 15 tur çalışır. GitHub zamanlaması, yedek zamanlama ve elle başlatma aynı eşzamanlılık grubunu kullanır. Görevler arasındaki boşluk GitHub yoğunluğuna bağlıdır. Açık döviz çiftleri her turda, diğer açık piyasalar dönüşümlü taranır. Son kontrolde uygunluğunu kaybeden aday yerine sıradaki üç aday kontrol edilebilir.
+Bir görev 10 dakika arayla en fazla 15 tur çalışır. GitHub zamanlaması, yedek zamanlama ve elle başlatma aynı eşzamanlılık grubunu kullanır. Görevler arasındaki boşluk GitHub yoğunluğuna bağlıdır. Açık döviz çiftleri her turda, diğer açık piyasalar dönüşümlü taranır. Son kontrolde uygunluğunu kaybeden aday elenir. Kalanlar yeniden sıralanır.
 
 - Yedek fiyat yolları aynı sağlayıcıdan gelebilir. Yahoo M1, M5 ve H1 sorgularında yalnız güncel piyasa zaman damgası kabul edilir. Metallerde Swissquote, ters kotasyon ve erişilebilirse son kapanmış Dukascopy BID dakikası denenir.
 - Dakika verilerinden yalnız eksiksiz gruplar oluşturulur. Uygun grafik verisi yoksa işlem üretilmez. Haber kapsamı yetersizse diğer üç kaynak grubu denenir.

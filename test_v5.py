@@ -94,6 +94,7 @@ class V5(TestCase):
                 post=mock(radar,'send',None)
                 r=dict(symbol='EURUSD',term='Kısa',sign=1,price=100,entry=100,tp=105,sl=95,tf='M15',bar=now-900,
                        start=now,baseline=baseline,score=score,grade=v5.grade(score),quote=now,atr=2,regime='Trend',digits=2,unit=1,fx=1)
+                mock(radar.selection,'ready',True)
                 mock(radar,'candidate',(r,[]))
                 mock(v5,'score',score)
                 radar.run()

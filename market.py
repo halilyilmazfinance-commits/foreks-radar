@@ -5,7 +5,7 @@ from strategy import US,TR_STOCK,TERMS
 SPOT={'XAUUSD':'XAU','XAGUSD':'XAG','XPDUSD':'XPD','XPTUSD':'XPT'}
 TICKERS={'WTI':'CL=F','BRENT':'BZ=F','NATGAS':'NG=F','NASDAQ':'^NDX','DAX':'^GDAXI',
          'COCOA':'CC=F','COFFEE':'KC=F','COPPER':'HG=F','SP500':'^GSPC'}
-FRAMES={'M5':('5m','5d'),'H1':('1h','1mo'),'M30':('30m','1mo'),'M15':('15m','1mo'),'H4':('1h','3mo'),'D1':('1d','1y'),
+FRAMES={'H1_6M':('1h','6mo'),'H1_1Y':('1h','1y'),'M5':('5m','5d'),'H1':('1h','1mo'),'M30':('30m','1mo'),'M15':('15m','1mo'),'H4':('1h','3mo'),'D1':('1d','1y'),
         'W1':('1wk','5y'),'MN1':('1mo','10y'),'M1':('1m','5d')}
 
 def read(url):

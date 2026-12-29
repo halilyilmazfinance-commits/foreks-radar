@@ -54,6 +54,17 @@ def candles(s,tf,now,quotes,db):
                 b=sorted(merged.values())[-150:]
                 if usable(b):return b
         return base
+    if tf=='D1':
+        # Rebuild only complete UTC days. Never stretch a bad high/low to fit.
+        for key,host in [('D1','query2'),('H1_6M','query1'),('H1_1Y','query2')]:
+            try:
+                data=market._chart(s,key,host)[2]
+                b=([x for x in data if x[0]+86400<=now] if key=='D1'
+                   else resample(data,3600,86400,now))[-150:]
+                if usable(b):
+                    print('Yedek günlük grafik',s,key)
+                    return b
+            except (OSError,ValueError,TypeError,KeyError,IndexError):continue
     if tf not in ('M15','M30','H1','H4'):return base
     if tf=='M15':
         cached=db.get('fallback_bars',{}).get(s,[])

@@ -41,6 +41,20 @@ td,th{text-align:right;padding:12px;border-bottom:1px solid #26394a;font-variant
     for k,v in [('Açık sinyal',sum(not x.get('result') for x in rows)),('Güncel fiyat',health['fresh']),('Haber kaynağı',health['news']),('Bekleyen teslim',health['pending']),('Takip adayı',health.get('watch',0)),('Tarama arası',str(round(health['lag_seconds']/60))+' dk')]:
         output+=f'<article>{k}<strong>{v}</strong></article>'
     output+='</section>'
+    selection=health.get('selection',{})
+    if selection:
+        daily=db.get('daily_reports',{}).get(str(now.date()),{})
+        output+='<h2>Son seçim ve günlük hedef</h2><section>'
+        for title,value in [('Günlük yayın',str(selection.get('daily',0))+' / 20'),('İncelenen grafik',selection.get('checked',0)),
+            ('Farklı plan',selection.get('plans',0)),('Puanlanan',selection.get('scored',0)),
+            ('İlk elemeyi geçen',selection.get('eligible',0)),('Son kontrolü geçen',selection.get('finalists',0)),
+            ('Bugün karşılaştırılan',daily.get('total_plans',0)),('En az 20 planlı tur',daily.get('full_pools',0))]:
+            output+=f'<article>{title}<strong>{escape(str(value))}</strong></article>'
+        output+='</section><p>Koşullu planlar tetiklenmeden yayımlanmaz. Her turda aynı ürün ve grafik bir kez sayılır. Günlük toplamda aynı grafik farklı turlarda tekrar incelenebilir.</p>'
+        output+='<h2>Son turdaki eleme nedenleri</h2><div><table><tr><th>Neden</th><th>Adet</th></tr>'
+        for why,n in sorted(health.get('rejections',{}).items(),key=lambda x:-x[1]):
+            output+=f'<tr><td>{escape(why.replace("_"," ").capitalize())}</td><td>{int(n)}</td></tr>'
+        output+='</table></div>'
     output+=table('Yayınlanan sinyaller',[(k,[x for x in rows if x.get('closed') and day(x['closed'])>=date]) for k,date in [('Bugün',now.date()),('Bu hafta',now.date()-timedelta(days=now.weekday())),('Bu ay',now.date().replace(day=1))]])
     output+=table('Ürün sıralaması',groups(rows,'symbol'))+table('Piyasa koşulları',groups(rows,'regime'))
     for key,title in [('hour','Saat (TSİ)'),('sign','Yön (1 al, −1 sat)'),('topic','Haber'),('entry_mode','Giriş stratejisi')]:
