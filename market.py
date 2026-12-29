@@ -1,5 +1,6 @@
 """Indicative quotes for research. No broker connections."""
 from datetime import datetime
+from math import floor,log10
 import time,urllib.parse,urllib.request,json
 from strategy import US,TR_STOCK,TERMS
 SPOT={'XAUUSD':'XAU','XAGUSD':'XAG','XPDUSD':'XPD','XPTUSD':'XPT'}
@@ -14,7 +15,7 @@ def read(url):
         return json.load(response)
 
 def source(s):
-    if s in US:return s
+    if s in US or s.endswith('-USD'):return s
     if s in TR_STOCK:return s+'.IS'
     return TICKERS.get(s,s+'=X')
 
@@ -101,6 +102,13 @@ def conversion_symbol(s):
     return 'GBPUSD' if s.endswith('GBP') else 'USD'+s[3:]
 
 def contract(s,price,rates):
+    if s.endswith('-USD'):
+        # Reference lots in coins. Never infer a broker's contract from price.
+        units={'ETH':10,'BNB':10,'XRP':10000,'SOL':100,'TRX':100000,'HYPE':100,
+               'ZEC':10,'LEO':1000,'XMR':10,'DOGE':100000,'WBT':100,'LINK':1000,
+               'ADA':100000,'XLM':100000,'CC':100000,'BCH':10,'LTC':100,'AVAX':100,
+               'DOT':1000,'TON':1000,'SUI':10000,'SHIB':1000000000}
+        return units.get(s[:-4],1),min(10,max(2,5-floor(log10(price)))),1
     if s in US+TR_STOCK:
         return 100,2,1 if s in US else 1/rates['USDTRY']
     if s in SPOT:

@@ -47,6 +47,7 @@ def allowed(records, symbol, term, now):
     return sum(r['symbol']==symbol for r in today) < (4 if symbol in CORE else 2)
 
 def priority(s, records, now):
+    if s.endswith('-USD'):return 0
     group = next(g for g in (CORE, MAIN, US, TR_STOCK, OTHER) if s in g)
     today = [r['symbol'] for r in records if day(r['start'])==day(now)]
     return (9 if s in CORE else 4 if s in MAIN else 0) + 6*int(

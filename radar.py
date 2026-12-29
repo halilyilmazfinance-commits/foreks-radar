@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 from strategy import US, TR_STOCK, SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
 from publish import telegram,mirror,caption,tp_message,WARNING
 from chart import draw
+import allocation
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
 from strategy import day,verify_plan
@@ -284,7 +285,9 @@ def run():
     core=list(market.SPOT)+['EURUSD','WTI','USDJPY','USDTRY','GBPUSD','USDCHF',
                            'USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','USDZAR']
     core=core+['NASDAQ','DAX']+US+TR_STOCK
-    group=list(dict.fromkeys([s for s in scan_order(core,cycle) if sessions.session(s,now)]
+    lists=allocation.refresh(db,now) if live else dict(BIST100=TR_STOCK,Nasdaq30=US,Crypto25=[])
+    order=allocation.rotate(core,lists,cycle)
+    group=list(dict.fromkeys([s for s in order if sessions.session(s,now)]
                              +[r['symbol'] for r in records+db.get('shadow',[]) if not r.get('result')]))
     # Refresh watched symbols without changing the publication rotation.
     watched={x['symbol'] for x in db.get('watch',[]) if now<=x['until']}
@@ -357,6 +360,7 @@ def run():
     # Each cycle uses a fresh price snapshot and a fresh, deduplicated set of plans.
     for s in ([] if gate else quotes):
         if time.time()-started>275:reject(s,'-','süre');break
+        if not allocation.available(records,s,now,lists):reject(s,'-','ürün_kotası');continue
         hold,macro=macro6.context(s,macros,now,quotes)
         if hold:reject(s,'-','makro');continue
         links,issuer_links=[],[]
@@ -466,7 +470,9 @@ def run():
             check=time.time()
             if (sessions.ready(r['symbol'],q,check) and not events.blocked(calendar,check)
                     and not macro6.context(r['symbol'],macros,check,{})[0]
+                    and allocation.available(records,r['symbol'],check,lists)
                     and allowed(records,r['symbol'],r['term'],check)):
+                r['category']=allocation.category(r['symbol'])
                 r['start']=r['cursor']=check
                 r['end']=deadline(r['term'],check)
                 if r.get('version')==6:
@@ -494,6 +500,9 @@ def run():
     if published:
         published['compared']=shortlist.copy()
         print('Seçilen',published['symbol'],published['tf'],published['score'])
+    used=allocation.counts(records,time.time())
+    shortlist['quotas']={k:f'{used[k]}/{n}' for k,n in allocation.LIMITS.items()}
+    print('Günlük dağılım',shortlist['quotas'])
     print('Günlük yayın',shortlist['daily'],'/ 20','Son kontrol',len(checked))
     print('Eleme özeti',reasons)
     # An extra observation during active tracking, without opening a second publisher.

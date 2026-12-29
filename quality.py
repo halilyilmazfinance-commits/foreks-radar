@@ -5,6 +5,7 @@ from collections import Counter
 
 def friction(symbol,price):
     # Scenario for the complete round trip, in price units. Not an observed spread.
+    if symbol.endswith('-USD'):return price*.001
     bps={'EURUSD':1.2,'USDJPY':1.5,'GBPUSD':1.8,'XAUUSD':2,'XAGUSD':6,
          'WTI':5,'BRENT':5,'NATGAS':12,'USDZAR':10,'USDTRY':15}
     return price*bps.get(symbol,12 if symbol in TR_STOCK else 4)/10000
@@ -45,6 +46,7 @@ def setup(bars,a,plan,cost):
                 cost_r=round(cost/risk,4),strong=trend and score>=5)
 
 def bucket(s):
+    if s.endswith('-USD'):return 'crypto'
     if s in ('XAUUSD','XAGUSD','XPTUSD','XPDUSD'):return 'metal'
     if s in ('BRENT','WTI'):return 'oil'
     if s in US+['NASDAQ','SP500']:return 'us'

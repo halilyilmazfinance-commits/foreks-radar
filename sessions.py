@@ -11,6 +11,7 @@ NY = ZoneInfo('America/New_York')
 DAY = timedelta(days=1)
 
 def venue(s):
+    if s.endswith('-USD'):return '24/7'
     if s in US or s in ('NASDAQ','SP500'): return 'XNYS'
     if s in TR_STOCK: return 'XIST'
     if s == 'DAX': return 'XETR'
@@ -19,6 +20,9 @@ def venue(s):
 
 @lru_cache(maxsize=2048)
 def window(name, date):
+    if name=='24/7':
+        t=datetime.combine(date,time(),timezone.utc).timestamp()
+        return t,t+86400
     if date.weekday() >= 5: return
     def ny(h,m=0,previous=False):
         return datetime.combine(date-DAY if previous else date,time(h,m),NY).timestamp()
@@ -43,7 +47,9 @@ def session(s,t):
         if pair and pair[0] <= t < pair[1]: return pair
 
 def ready(s,q,now):
-    if not q or datetime.fromtimestamp(now,TR).weekday() >= 5: return False
+    if not q:return False
+    if s.endswith('-USD'):return 0<=now-q[0]<=300 and isfinite(q[1]) and q[1]>0
+    if datetime.fromtimestamp(now,TR).weekday() >= 5: return False
     t,p,_ = q
     if not (0 <= now-t <= 300 and isfinite(p) and p > 0): return False
     pair = session(s,now)
