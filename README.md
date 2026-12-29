@@ -40,3 +40,28 @@ Yatırım tavsiyesi değildir.
 Yeni yayınlar Türkiye saatiyle hafta sonu durur. Her ürün için açık referans seansı, ilerleyen fiyat zaman damgası ve en fazla 300 saniyelik fiyat aranır. Hisseler ve endeksler için XNYS, XIST, XETR, vadeli ve spot ürünler için CMES veya ICE referans takvimleri kullanılır. Döviz için New York saatiyle pazar 17.00 ile cuma 17.00 arası ve Noel ile yılbaşı filtresi uygulanır. Takvimler yaklaşıktır. Ürüne özgü istisnai tatil ve kapanışlar farklı olabilir.
 
 Toplam açık sinyal ve günlük SL sayısına sınır yoktur. Günlük yeni yayın kotaları, aynı üründe SL sonrası üç saat bekleme ve korelasyon filtreleri sürer. Eski iletiler silinmez veya iptal edilmez. Vade kapalı seansta biterse ilk açılış fiyatı kontrol edilir. Sonraki hareketler vadeye eklenmez. Açılış TP veya SL ötesindeyse önce açılış esas alınır. Spot için kapanış ve açılışa en fazla 45 dakika uzaklıktaki örnekler kullanılır. Eksik seans verisiyle TP ilan edilmez. Yalnız TP, ilk Telegram iletisine yanıt olarak gönderilir. Bu bir referans fiyat gözlemidir, emir gerçekleşme teyidi değildir.
+
+## V5 Professional • 29 Aralık 2026
+
+Puan 0–100 arası bir seçim ölçüsüdür. Kazanma olasılığı vermez. Trend 15, dört mumluk üst zaman grupları 15, destek ve direnç 10, likidite 10, momentum 10, haber ve temel faktörler 15, risk/getiri 10, hacim 5, oynaklık 5 ve seans 5 puan getirir. Eşleşen zaman aralıklarında en az 20 ortak getiri varsa yönlü korelasyon ve ortak USD riski için en fazla 10 puan düşülür. Fiyat, seans, haber, maliyet ve portföy kontrolleri sürer.
+
+- Canlı adaylarda V4 kırılım şartı ve en az 80 puan aranır. 90 ve üzeri Elite, 80–89 Güçlü. Her taramada en yüksek sıralı uygun aday seçilir.
+- 70–79 ve deneysel rejimler yalnız sessiz seçim havuzuna girer. Her taramada en çok bir uygun sessiz aday seçilir. Eş zamanlı alternatif ATR hedefleri ayrı izlenir. Laboratuvar otomatik kural değiştiremez. 70 altı elenir.
+- Yapı ve likidite için mekanik fiyat örüntüleri kullanılır. Arz ve talep şeritleri 20 mumluk uçların 0,2 ATR çevresidir. Bunlar bekleyen emir ölçümü değildir. Hacimsiz veride VWAP ve hacim puanı verilmez.
+- Yahoo Finance üzerinden uygun olduğunda DXY, ABD 10 yıllık tahvil getirisi, VIX, Brent, sektör fonları ve BIST endekslerinin son tamamlanmış bir saatlik yönü izlenir. İlgili şirket, Fed, ECB, TCMB, OPEC, stok ve talep haberlerinde iki farklı yayıncı filtresi uygulanır. Gündem başlığı tek kaynaklı olabilir. KAP taraması endekslenmiş haberlerle sınırlıdır. Eksik faktör yön puanı getirmez.
+- Spot metal ve döviz fiyatlarında Swissquote erişilebildiğinde karşılaştırma ve yedek fiyat işlevi görür. Tek kaynakla izleme mümkündür. Hisse ve vadeli kontratlarda iki Yahoo adresi bağımsız teyit sayılmaz. XAU ve XAG için eksik geçmişte Dukascopy BID dakikalarından saatlik mum yükleme denenir. Veri yoksa örnekler birikir. Geçmiş veri emir dolumunu göstermez.
+- Açık kayıt varsa süre bütçesi içinde 65 saniye sonra ek takip yapılır. Başlangıçta son başarılı tarama üzerinden 30 dakika geçtiyse uyarı üretilir. Zamanlayıcının tamamen durması ancak sonraki çalışmada fark edilir. Bilinmeyen Telegram teslimi tekrar yollanmaz.
+- Actions özetinde günlük toplu performans, şifreli durumda son 90 günlük özetler ve ürün, saat, rejim, yön, haber, gösterge kırılımları vardır. Gösterge mevcut/yok karşılaştırmaları ilişki gösterir, nedensellik kanıtlamaz. radar-backup.enc günün ilk başarılı taramasında aynı anahtarla şifreli yedektir. Geri dönüşten önce sonraki mesajların tekrarını önlemek için kayıtlar karşılaştırılmalıdır.
+
+### Geçmiş test
+
+Mevcut 10 ürünün Yahoo M15 geçmişini prices dizinine almak için python replay.py prices, teknik karşılaştırma için python replay_v5.py prices kullanılır. 20 Ekim–28 Aralık 2026 ortak penceresinde 1 Aralık UTC ayrımı yapıldı. 70+ adaylar için ürün düzeyinde tek açık senaryo kullanıldı. Kesintili gözlemler belirsiz kaldı. Haber arşivi, canlı çapraz fiyat, portföy ve yayın sırası yeniden oluşturulmadı. Canlı performans bu testten çıkarılamaz.
+
+| Teknik alt küme | Aday | TP | SL | Süre sonu | Belirsiz | Tahmini net R | Maks. düşüş R |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| İlk dönem 70+ |232|99|79|22|32|3,364|9,692|
+| Son dönem 70+ |140|59|51|15|15|−3,548|11,920|
+| İlk dönem V4 ve 80+ |16|8|3|0|5|3,967|2,355|
+| Son dönem V4 ve 80+ |11|5|6|0|0|−1,803|4,580|
+
+R başlangıç riskine göre ölçülür. Belirsiz sonuçlar net getiriden çıkarılır. Son örneklem küçüktür ve kârlılık doğrulanmamıştır.

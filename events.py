@@ -158,3 +158,30 @@ def bias(s,items,now):
                    for t2,h2,title2,u2 in reports):
                 return d,label,False
     return 0,'',False
+
+# Company-specific reports require an explicit issuer and two publishers.
+def issuer_bias(s,items,now):
+    from strategy import TR_STOCK,US
+    from news import KEYS
+    if s not in TR_STOCK+US+['XAGUSD','WTI']:return 0,'',False
+    if s=='XAGUSD':
+        rules=[('Sanayi talebi',r'(?:silver|gümüş).{0,40}(?:industrial demand rose|sanayi talebi arttı)',1),
+               ('Sanayi talebi',r'(?:silver|gümüş).{0,40}(?:industrial demand fell|sanayi talebi azaldı)',-1)]
+    elif s=='WTI':
+        rules=[('Arz kesintisi',r'(?:oil|petrol|hormuz|hürmüz).{0,40}(?:supply disrupted|sevkiyatı durdu|exports halted)',1)]
+    else:
+        issuer=r'\b(?:'+s+'|'+KEYS[s]+r')\b.{0,55}'
+        rules=[('Bilanço',issuer+r'(?:beats (?:earnings|estimates)|kârı beklentileri aştı)',1),
+               ('Bilanço',issuer+r'(?:misses (?:earnings|estimates)|kârı beklentinin altında)',-1)]
+        if s in TR_STOCK:
+            rules.extend([('TCMB',r'tcmb.{0,24}faiz\w* indirdi',1),('TCMB',r'tcmb.{0,24}faiz\w* artırdı',-1)])
+    found=defaultdict(list)
+    for t,name,title,url in items:
+        if not 0<=now-t<=10800 or re.search(r'\?|bekleniyor|could|may |might|iddia|rumor|forecast',title,re.I):continue
+        for label,pattern,d in rules:
+            if re.search(pattern,title,re.I):found[label,d].append((t,publisher(name),title.casefold(),url))
+    if len({d for label,d in found})>1:return 0,'Çelişkili haber',True
+    for (label,d),rows in found.items():
+        if any(abs(t-z)<=3600 and a!=b and c!=e and u!=v for t,a,c,u in rows for z,b,e,v in rows):
+            return d,label,False
+    return 0,'',False

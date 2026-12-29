@@ -64,6 +64,10 @@ def draw(r,bars,demo=False):
     for i in range(0,64,12):
         line(x(i),288,x(i),985,GRID,1)
         label(max(x(i),137),1017,fmt(bs[i][0],scale),19,LIGHT,anchor='mm')
+    if r.get('version')==5:
+        for band,col in [('supply','#442939'),('demand','#113b3b')]:
+            low,high=r[band]
+            pen.rectangle((x(43),y(min(top,high)),x(63)+6,y(max(bot,low))),fill=col)
     for price,col in ((ceiling,'#885664'),(floor,'#247268')):
         for i in range(42,73):
             line(x(i),y(price),x(i)+9,y(price),col,3)
@@ -115,8 +119,14 @@ def draw(r,bars,demo=False):
         pen.rounded_rectangle((left,1075,left+460,1212),16,PANEL)
         label(left+25,1112,title,23,col,True)
         label(left+25,1170,num(r[key]),43,col,True,width=414)
-    label(50,1266,('Direnç üzerinde kapanış' if d==1 else 'Destek altında kapanış')+'   •   Kırılım seviyesi  '+num(r['level']),29,WHITE,True)
-    label(50,1331,f"1 örnek lot  ×{r.get('unit',100)}   /   Brüt senaryo     TP  {r['gain']:+.2f} USD      SL  {r['loss']:+.2f} USD",27,LIGHT,True)
+    if r.get('version')==5:
+        label(50,1256,f"{r['grade']}  {r['score']}/100   •   {r['regime']}   •   Risk/getiri  1/{r['rr']:.2f}   •   ADX  {r['adx']:.1f}",32,GOLD,True,width=1390)
+        label(50,1311,'Likidite bölgeleri   /   Talep  '+' – '.join(map(num,r['demand']))+'     Arz  '+' – '.join(map(num,r['supply'])),25,WHITE,True,width=1390)
+        context=r.get('event') or ' · '.join(k+(' uyumlu' if v==d else ' ters') for k,v in r['drivers'].items()) or 'Yön teyidi yok'
+        label(50,1360,'Temel görünüm   /   '+context,24,LIGHT,width=1390)
+    else:
+        label(50,1266,('Direnç üzerinde kapanış' if d==1 else 'Destek altında kapanış')+'   •   Kırılım seviyesi  '+num(r['level']),29,WHITE,True)
+        label(50,1331,f"1 örnek lot  ×{r.get('unit',100)}   /   Brüt senaryo     TP  {r['gain']:+.2f} USD      SL  {r['loss']:+.2f} USD",27,LIGHT,True)
     label(50,1410,'Masraflar hariç. Yalnız TP sonuçları paylaşılır. Yatırım tavsiyesi değildir.',24,LIGHT)
     buf=io.BytesIO()
     img.save(buf,'PNG')

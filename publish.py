@@ -5,6 +5,19 @@ WARNING='Yatırım tavsiyesi değildir.'
 def caption(r):
     def price(k):
         return f"{r[k]:.{r['digits']}f}"
+    if r.get('version')==5:
+        side='BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'
+        drivers=' · '.join(k+(' destekliyor' if d==r['sign'] else ' ters yönde') for k,d in r['drivers'].items())
+        context=r.get('event') or drivers or 'Yön teyidi yok'
+        body=(f"{r['symbol']} · {side}   |   {r['grade']} {r['score']}/100\n"
+              f"{r['term']} · {r['eta']} · {r['tf']}   |   Risk/getiri 1/{r['rr']:.2f}\n"
+              f"Giriş {price('entry')}   •   TP {price('tp')}   •   SL {price('sl')}\n"
+              f"{r['regime']} · EMA 20/50 uyumlu, ADX {r['adx']:.1f}, RSI {r['rsi']:.1f}\n"
+              f"Destek {price('support')} · Direnç {price('resistance')} · Likidite bölgeleri grafikte\n"
+              f"Temel görünüm · {context}\n{r['ref']} · 1 örnek lot ×{r['unit']} · Teorik brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n")
+        footer='Puan olasılık değildir. Masraflar hariç. Yalnız TP paylaşılır. '+WARNING
+        news=r.get('news','')
+        return body+(news+'\n' if len((body+news+footer).encode('utf-16-le'))<2030 else '')+footer
     return (f"{r['symbol']} · {'BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'} | {r['term'] if r['term'] in ('Kısa','Orta') else 'Uzun'} vade · {r['eta']}\n"
             f"Giriş {price('entry')} | TP {price('tp')} | SL {price('sl')}\n"
             f"{r.get('ref','Örnek')} · 1 örnek lot ×{r.get('unit',100)}\n"
@@ -21,9 +34,28 @@ def telegram(text,image=None,parent=None):
         data['reply_parameters']=json.dumps(dict(message_id=parent,allow_sending_without_reply=False))
     method='sendPhoto' if image else 'sendMessage'
     data['caption' if image else 'text']=text
-    res=httpx.post('https://api.telegram.org/bot'+os.environ['RADAR_TOKEN']+'/'+method,
-                   data=data,files={'photo':('radar.png',image,'image/png')} if image else None,timeout=20)
-    return res.json()['result']['message_id']
+    import time
+    for retry in range(2):
+        try:
+            res=httpx.post('https://api.telegram.org/bot'+os.environ['RADAR_TOKEN']+'/'+method,
+                           data=data,files={'photo':('radar.png',image,'image/png')} if image else None,timeout=20)
+        except (httpx.ConnectError,httpx.ConnectTimeout):
+            if retry:raise
+            time.sleep(1)
+            continue
+        payload=res.json()
+        if res.status_code==429 and retry==0:
+            wait=payload.get('parameters',{}).get('retry_after',5)
+            if 0<wait<=20:
+                time.sleep(wait)
+                continue
+        item=payload.get('result',{})
+        target=str(data['chat_id'])
+        chat=item.get('chat',{})
+        if (not payload.get('ok') or not isinstance(item.get('message_id'),int)
+            or item['message_id']<=0 or target.casefold() not in (str(chat.get('id')),('@'+chat.get('username','')).casefold())):
+            raise ValueError('Telegram delivery')
+        return item['message_id']
 
 def mirror(text,image=None,parent=None):
     """Stage 2: separate Buffer organization/channel, disabled by default."""
