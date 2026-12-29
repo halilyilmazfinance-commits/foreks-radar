@@ -26,6 +26,9 @@ def trends(s,quotes,db,now):
     def get(tf):
         try:
             if s in market.SPOT:
+                import metalfeed
+                direct=metalfeed.closed(db,s,tf,now)
+                if direct:return direction(direct,tf,now)
                 if tf in ('M5','M15'):
                     bars=db.get('spot_m1',{}).get(s,[])
                     bars=market.aggregate(bars,market.SECONDS[tf])

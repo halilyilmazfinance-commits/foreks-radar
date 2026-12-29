@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet
 from strategy import US, TR_STOCK, SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
 from publish import telegram,mirror,caption,tp_message,WARNING
 from chart import draw
-import allocation
+import allocation,metalfeed
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
 from strategy import day,verify_plan
@@ -81,7 +81,7 @@ def build_plan(s,term,headline,now,quote,rates,bars,tf,a,skip):
     p=round(p,digits)
     plan=levels(p,0,a,digits,unit,fx)
     if not plan:return skip('hedef_stop')
-    cost=quality.friction(s,p)
+    cost=metalfeed.cost(db,s,quote,quality.friction(s,p)) if s in metalfeed.METALS else quality.friction(s,p)
     q=quality.setup(bars,a,plan,cost)
     # Only the cost ceiling is a hard filter. Experimental indicators are tracked separately.
     if cost>.18*abs(p-plan['sl']):return skip('maliyet')
@@ -96,7 +96,7 @@ def build_plan(s,term,headline,now,quote,rates,bars,tf,a,skip):
     return dict(**plan,**a,symbol=s,term=term,eta=eta,news=headline,unit=unit,fx=fx,
                 ref=db["providers"].get(s,ref),tf=tf,quote=t,version=6,bar=bars[-1][0],start=now,end=deadline(term,now),cursor=now),bars
 
-def refresh_entry(r,bars,q,rates,records,now):
+def refresh_entry(r,bars,q,rates,records,now,state=None):
     # Same closed setup only. Never move a target already crossed or reuse a stale quote.
     s=r['symbol']
     if not q:return 'son_fiyat_yok'
@@ -106,7 +106,11 @@ def refresh_entry(r,bars,q,rates,records,now):
     if r.get('version')!=6:return None if abs(q[1]-r['entry'])<=.1*r['atr'] else 'son_sapma'
     if not min(r['tp'],r['sl'])<q[1]<max(r['tp'],r['sl']):return 'seviye_geçildi'
     if now-r['bar']>=2*market.SECONDS[r['tf']]:return 'yeni_mum'
-    if abs(q[1]-r['entry'])<=.1*r['atr']:return
+    if s in metalfeed.METALS and state is not None:
+        cost=metalfeed.cost(state,s,q,quality.friction(s,q[1]))
+        if cost>.18*abs(r['entry']-r['sl']):return 'son_maliyet'
+        if abs(q[1]-r['entry'])<=.1*r['atr'] and cost/abs(r['entry']-r['sl'])<=r['cost_r']+.0001:return
+    elif abs(q[1]-r['entry'])<=.1*r['atr']:return
     if q[0]<=r['quote']:return 'aynı_zamanda_farklı_fiyat'
     if abs(q[1]-r['entry'])>.4*r['atr']:return 'son_sapma'
     a=v5.features(bars)
@@ -224,7 +228,20 @@ def follow(r,now,quotes,cache=None):
 
 def fetch(s):
     try:
-        return feeds_v5.quote(s,db)
+        q=feeds_v5.quote(s,db)
+        if q and s in metalfeed.METALS:
+            ticks=db.setdefault('metal_ticks',{})
+            ticks.pop(s,None)
+            try:
+                tick=metalfeed.tick(s,q)
+                ticks[s]=tick
+                db['providers'][s]='Biquote + '+db['providers'][s]
+                print('Spot kontrol',s,'spread',round(tick[2],5))
+                return tick[0],tick[1],q[2]
+            except (OSError,KeyError,TypeError,IndexError,ValueError) as exc:
+                print('Spot ek kontrol',s,type(exc).__name__)
+                if isinstance(exc,ValueError):return None
+        return q
     except Exception as e:
         print(s,type(e).__name__)
         return None
@@ -287,6 +304,7 @@ def run():
     core=core+['NASDAQ','DAX']+US+TR_STOCK
     lists=allocation.refresh(db,now) if live else dict(BIST100=TR_STOCK,Nasdaq30=US,Crypto25=[])
     order=allocation.rotate(core,lists,cycle)
+    order=list(metalfeed.METALS)+[s for s in order if s not in metalfeed.METALS]
     group=list(dict.fromkeys([s for s in order if sessions.session(s,now)]
                              +[r['symbol'] for r in records+db.get('shadow',[]) if not r.get('result')]))
     # Refresh watched symbols without changing the publication rotation.
@@ -303,7 +321,9 @@ def run():
     daily=market.reference()
     quotes={s:q for s,q in quotes.items() if market.sane(s,q[1],daily)}
     shadow=db.setdefault('shadow',[])
-    history={}
+    if live:metalfeed.refresh(db,quotes)
+    history={s:b for s in metalfeed.METALS if (b:=metalfeed.closed(db,s,'M1',time.time()))
+             and not any(r['symbol']==s and not r.get('result') and r.get('cursor',0)<b[0][0] for r in records+shadow)}
     lab=[r for r in shadow if not r.get('paired') and r.get('lab')!='ATR karşılaştırması']
     for r in sorted(records+shadow,key=lambda r:r.get('cursor',0)):
         try:follow(r,now,quotes,history)
@@ -318,7 +338,7 @@ def run():
         feeds_v5.refresh_minutes(db,now)
     feeds_v5.warm(db,now)
     if live:recovery.spot_archive(db,time.time())
-    print('Metal H1 mum sayıları',{s:len(db['hourly'].get(s,[])) for s in market.SPOT})
+    print('Yerel saatlik örnek sayısı',{s:len(db['hourly'].get(s,[])) for s in market.SPOT})
     official=context_v5.refresh(db,time.time()) if live else {}
     macros=macro6.refresh(db,time.time()) if live else []
     calendar=events.refresh(db,time.time())
@@ -372,7 +392,11 @@ def run():
         headline=news.context(s,items,now)
         if headline is None:reject(s,'-','haber_bekleme');continue
         terms=scan_terms(cycle,s in core)
+        if (s in metalfeed.METALS and terms[-1] in ('3 ay','6 ay')
+            and len(market.calendar_bars(db['hourly'].get(s,[]),market.frame(s,terms[-1])))<101):
+            terms[-1]='Orta' if terms[-1]=='3 ay' else 'Uzun'
         for term,tf in selection.scans(s,terms):
+            if s in metalfeed.METALS and tf in ('M5','M15','M30') and not metalfeed.closed(db,s,tf,now):continue
             if time.time()-started>275:break
             examined.add((s,tf))
             if not (allowed(records,s,term,now) or allowed(lab,s,term,now)):reject(s,term,'kota');continue
@@ -445,7 +469,7 @@ def run():
         if r['symbol'] not in refreshed:refreshed[r['symbol']]=fetch(r['symbol'])
         q=refreshed[r['symbol']]
         check=time.time()
-        issue=refresh_entry(r,bars,q,rates,records,check)
+        issue=refresh_entry(r,bars,q,rates,records,check,db)
         if issue:reject(r['symbol'],r['term'],issue);continue
         if not market.sane(r['symbol'],q[1],daily):reject(r['symbol'],r['term'],'son_kur');continue
         if r.get('version')==6:

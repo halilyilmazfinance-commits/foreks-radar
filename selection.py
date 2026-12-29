@@ -11,7 +11,9 @@ def scans(symbol,terms):
     base=market.frame(symbol,'Kısa')
     extra=[(term,market.frame(symbol,term)) for term in terms[1:]]
     frames=[('Kısa',base)]
-    if symbol not in market.SPOT:
+    if symbol in ('XAUUSD','XAGUSD'):
+        frames.extend(('Kısa',tf) for tf in ('M15','M30','M5'))
+    elif symbol not in market.SPOT:
         frames.extend(('Kısa',x) for x in ('M15','H1','M30','M5') if x!=base and x not in {t for _,t in extra})
     return frames+extra
 

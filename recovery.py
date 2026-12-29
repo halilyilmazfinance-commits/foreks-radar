@@ -42,6 +42,11 @@ def candles(s,tf,now,quotes,db):
         return (len(b)>=100 and now-b[-1][0]<=period*2.2 and
                 all(x[0]<y[0] for x,y in zip(b,b[1:])) and
                 all(all(map(isfinite,x)) and 0<x[3]<=min(x[1],x[4])<=max(x[1],x[4])<=x[2] and x[5]>=0 for x in b))
+    if s in ('XAUUSD','XAGUSD') and s in quotes:
+        import metalfeed
+        direct=metalfeed.closed(db,s,tf,now,quotes[s][1])
+        if usable(direct):return direct[-150:]
+        if tf in ('M5','M15','M30'):return []
     try:base=market.closed_bars(s,tf,now,quotes,db.get('hourly'))
     except (KeyError,TypeError,ValueError,IndexError,OSError):base=[]
     if usable(base):return base
