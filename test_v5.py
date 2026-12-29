@@ -7,7 +7,7 @@ import os,time,lzma,struct
 class V5(TestCase):
     def test_scores(self):
         self.assertEqual(sum(v5.WEIGHTS.values()),100)
-        self.assertEqual([v5.grade(n) for n in [69,70,79,80,89,90,100]],['Ele','Sessiz','Sessiz','Güçlü','Güçlü','Elite','Elite'])
+        self.assertEqual([v5.grade(n) for n in [69,70,79,80,89,90,100]],['Ele','Standart','Standart','Güçlü','Güçlü','Elite','Elite'])
         r,b=sample()
         r.update(v5.features(b),version=5,unit=100,ref='Test',tf='H1')
         score=v5.score(r,0,{},0,True)
@@ -70,7 +70,7 @@ class V5(TestCase):
         from contextlib import ExitStack
         from datetime import datetime,timezone
         now=datetime(2026,12,29,15,tzinfo=timezone.utc).timestamp()
-        for score,baseline,public,shadow in [(69,True,0,0),(70,True,0,2),(80,True,1,1),(91,False,0,2)]:
+        for score,baseline,public,shadow in [(69,True,0,0),(70,True,1,1),(79,True,1,1),(80,True,1,1),(91,False,0,2)]:
             with self.subTest(score=score,baseline=baseline),ExitStack() as stack:
                 db={'records':[],'samples':{}}
                 def mock(obj,key,val):

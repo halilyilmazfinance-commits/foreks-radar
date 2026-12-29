@@ -1,0 +1,97 @@
+"""Bounded fallbacks. Never treat cached closes as live quotes."""
+from math import isfinite
+import time
+import market
+
+def fresh(q,now):
+    return bool(q and isfinite(q[1]) and q[1]>0 and 0<=now-q[0]<=300)
+
+def alternate(s,now):
+    import feeds_v5 as feeds
+    if s in market.SPOT:
+        # Inverse midpoint, then an actual closed minute, never a futures proxy.
+        inv=feeds.attempt(lambda:feeds.swiss(s[3:]+s[:3]))
+        if fresh(inv,time.time()):return (inv[0],1/inv[1],[]),'Swissquote ters parite'
+        data=feeds.attempt(lambda:feeds.daily_minutes(s,int(now//86400)*86400))
+        closed=[x for x in data or [] if x[0]+60<=now]
+        if closed and fresh((closed[-1][0],closed[-1][4]),now):
+            return (closed[-1][0],closed[-1][4],[]),'Dukascopy BID M1'
+    else:
+        for tf in ('M1','M5','H1'):
+            try:q=market.yahoo(s,tf)
+            except (OSError,ValueError,TypeError,IndexError,KeyError):continue
+            if fresh(q,time.time()):return (q[0],q[1],[]),'Yahoo '+market.source(s)+' '+tf
+    return None,None
+
+def resample(rows,small,big,now):
+    groups={}
+    for b in rows:
+        t=b[0]
+        if t+small<=now and t%small==0:
+            groups.setdefault(t//big*big,[]).append(b)
+    out=[]
+    for k,v in sorted(groups.items()):
+        if [b[0] for b in v]==list(range(int(k),int(k+big),small)):
+            out.extend(market.aggregate(v,big))
+    return out
+
+def candles(s,tf,now,quotes,db):
+    import feeds_v5
+    period=market.SECONDS[tf]
+    def usable(b):
+        return (len(b)>=100 and now-b[-1][0]<=period*2.2 and
+                all(x[0]<y[0] for x,y in zip(b,b[1:])) and
+                all(all(map(isfinite,x)) and 0<x[3]<=min(x[1],x[4])<=max(x[1],x[4])<=x[2] and x[5]>=0 for x in b))
+    try:base=market.closed_bars(s,tf,now,quotes,db.get('hourly'))
+    except (KeyError,TypeError,ValueError,IndexError,OSError):base=[]
+    if usable(base):return base
+    if s in market.SPOT:
+        if tf in ('H1','H4'):
+            hourly=resample(db.get('spot_m1',{}).get(s,[]),60,period,now)
+            sampled=market.aggregate(db.get('samples',{}).get(s,[]),period)
+            for extra in (hourly,sampled):
+                merged={x[0]:x for x in extra+base if x[0]+period<=now}
+                b=sorted(merged.values())[-150:]
+                if usable(b):return b
+        return base
+    if tf not in ('M15','M30','H1','H4'):return base
+    if tf=='M15':
+        cached=db.get('fallback_bars',{}).get(s,[])
+        b=[x for x in cached if x[0]+period<=now]
+        if usable(b):return b
+    for lower in {'M15':('M5','M1'),'M30':('M15','M5','M1'),'H1':('M30','M15','M5'),'H4':('H1','M30','M15')}[tf]:
+        try:
+            data=market.yahoo(s,lower)[2]
+            b=resample(data,market.SECONDS.get(lower,60),period,now)[-150:]
+            if usable(b):
+                print('Yedek grafik',s,tf,lower)
+                if tf=='M15':quotes[s]=(*quotes[s][:2],b)
+                return b
+        except (OSError,ValueError,TypeError,KeyError,IndexError):continue
+    return base
+
+def picture(draw,r,bars):
+    for count in (len(bars),100):
+        try:return draw(r,bars[-count:])
+        except (ValueError,IndexError,OSError,KeyError,TypeError,ZeroDivisionError):pass
+    from PIL import Image, ImageDraw, ImageFont
+    from io import BytesIO
+    for mode in ('line','levels'):
+        try:
+            img=Image.new('RGB',(1100,620),'#081728')
+            pen=ImageDraw.Draw(img)
+            font=ImageFont.load_default(size=32)
+            pen.text((50,40),f"{r['symbol']}   {r['tf']}   {'BUY' if r['sign']==1 else 'SELL'}   {r['score']}/100",font=font)
+            prices=[x[4] for x in bars[-60:]] if mode=='line' else []
+            levels=[r[k] for k in ('entry','tp','sl')]
+            lo,hi=min(prices+levels),max(prices+levels)
+            def y(p):return 520-400*(p-lo)/(hi-lo)
+            if prices:pen.line([(50+13*i,y(p)) for i,p in enumerate(prices)],'#edf7ff',4)
+            for p,label,c in zip(levels,['Entry','TP','SL'],['#ffcc66','#38dfb5','#ff7285']):
+                pen.line((50,y(p),830,y(p)),c,2)
+                pen.text((850,y(p)-18),label+' '+str(p),fill=c,font=font)
+            buf=BytesIO()
+            img.save(buf,'PNG')
+            return buf.getvalue()
+        except (OSError,ValueError,IndexError,ZeroDivisionError):continue
+    return None

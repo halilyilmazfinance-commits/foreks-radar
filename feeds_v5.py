@@ -3,7 +3,7 @@ import time,struct,lzma,urllib.request,urllib.parse
 from datetime import datetime,timezone
 from math import isfinite
 from concurrent.futures import ThreadPoolExecutor
-import market,quality
+import market,quality,recovery
 from strategy import US,TR_STOCK
 
 def attempt(fn):
@@ -27,6 +27,8 @@ def quote(s,db):
     samples=db['samples'].get(s,[])
     # Stage new observations separately until cross-checks have passed.
     q=attempt(lambda:market.spot(s,{}) if spot else market.yahoo(s,'M15'))
+    # Quote freshness and closed candle freshness are independent.
+    chart=q[2] if q and not spot else []
     if q and not (0<=time.time()-q[0]<=300 and isfinite(q[1]) and q[1]>0):q=None
     cross=attempt(lambda:swiss(s)) if spot or (len(s)==6 and s not in market.TICKERS and s not in US+TR_STOCK) else None
     if cross and q and abs(cross[1]/q[1]-1)>(.003 if spot else .0015):
@@ -34,10 +36,18 @@ def quote(s,db):
         return
     source='Gold API' if spot else 'Yahoo '+market.source(s)
     if not q:
-        if not cross:return
+        if cross:
+            q=(*cross,[])
+            source='Swissquote'
+        else:
+            q,source=recovery.alternate(s,time.time())
+            if not q:return
         bars=[] if spot else db.get('fallback_bars',{}).get(s,[])
-        q=(*cross,bars)
-        source='Swissquote'
+        closed=[b for b in chart if b[0]+900<=time.time()]
+        if closed and (not bars or closed[-1][0]>=bars[-1][0]):
+            bars=closed[-150:]
+            db.setdefault('fallback_bars',{})[s]=bars
+        q=(*q[:2],bars)
     t,p,bars=q
     if spot:
         if samples and t<samples[-1][0]:return
@@ -45,8 +55,8 @@ def quote(s,db):
         bars=samples
         if not bars or t>bars[-1][0]:bars.append([t,p,p,p,p,0])
         db['samples'][s]=bars[-5000:]
-    elif cross and bars and source!='Swissquote':
-        db['fallback_bars'][s]=[x for x in bars if x[0]+900<=time.time()][-150:]
+    elif bars and source!='Swissquote':
+        db.setdefault('fallback_bars',{})[s]=[x for x in bars if x[0]+900<=time.time()][-150:]
     db['providers'][s]=source+(' + Swissquote' if cross and source!='Swissquote' else '')
     return t,p,bars
 
@@ -123,3 +133,22 @@ def drivers(s,quotes,cache,now):
         pairs=[a[t]/b[u] for t in sorted(a) for u in b if abs(t-u)<60 and now-t<5400]
         if len(pairs)>=3 and abs(pairs[-1]/pairs[0]-1)>.001:out['Altın/gümüş']=1 if pairs[-1]<pairs[0] else -1
     return out
+
+def refresh_minutes(db,now):
+    # Hourly archives cannot supply M5/M15. Require completed, timestamped BID rows.
+    today=int(now//86400)*86400
+    def load(s):
+        if not db['samples'].get(s):return
+        previous=db.setdefault('spot_m1',{}).get(s,[])
+        rows=[]
+        for start in ([today-86400,today] if now-today<15*3600 and not previous else [today]):
+            try:
+                batch=daily_minutes(s,start)
+            except (OSError,ValueError,lzma.LZMAError,struct.error):continue
+            rows.extend(x for x in batch if start<=x[0]<start+86400 and x[0]+60<=now)
+        if not rows or abs(rows[-1][4]/db['samples'][s][-1][4]-1)>.03:
+            print('M1 güncellenemedi',s)
+            return
+        merged={x[0]:x for x in previous+rows}
+        db['spot_m1'][s]=sorted(merged.values())[-16000:]
+    with ThreadPoolExecutor(2) as pool:list(pool.map(load,('XAUUSD','XAGUSD')))

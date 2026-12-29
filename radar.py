@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet
 from strategy import SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
 from publish import telegram,mirror,caption,WARNING
 from chart import draw
-import v6,macro6,context_v5
+import v6,macro6,context_v5,recovery
 import market, news, quality, events, sessions, v5, feeds_v5
 from strategy import day
 from math import isfinite
@@ -52,23 +52,29 @@ def send(r,text,image=None):
         except Exception:r['x_error']=field
     save()
 
-def candidate(s,term,headline,now,quotes,rates):
+def candidate(s,term,headline,now,quotes,rates,reject=None):
+    def skip(reason):
+        if reject:reject(s,term,reason)
+
     tf=market.frame(s,term)
     period=market.SECONDS[tf]
-    bars=market.closed_bars(s,tf,now,quotes,db.get('hourly'))
-    if not bars or now-bars[-1][0]>period*2.2:return
-    if any(x[0]>=y[0] for x,y in zip(bars,bars[1:])):return
+    bars=recovery.candles(s,tf,now,quotes,db)
+    if len(bars)<100:return skip('eksik_mum')
+    if now-bars[-1][0]>period*2.2:return skip('eski_mum')
+    if any(x[0]>=y[0] for x,y in zip(bars,bars[1:])):return skip('mum_sırası')
     a=v5.features(bars)
-    if not a:return
+    if not a:return skip('teknik_koşul')
+    print('Teknik aday',s,term,a['regime'])
     t,p,_=quotes[s]
     unit,digits,fx=market.contract(s,p,rates)
     p=round(p,digits)
     plan=levels(p,0,a,10**-digits,digits,lambda v:(v-p)*a['sign']*unit*fx)
-    if not plan:return
+    if not plan:return skip('hedef_stop')
     cost=quality.friction(s,p)
     q=quality.setup(bars,a,plan,cost)
     # Only the cost ceiling is a hard filter. Experimental indicators are tracked separately.
-    if cost>.18*abs(p-plan['sl']) or abs(p-bars[-1][4])>.4*a['atr']:return
+    if cost>.18*abs(p-plan['sl']):return skip('maliyet')
+    if abs(p-bars[-1][4])>.4*a['atr']:return skip('fiyat_uzak')
     a.update(cost_r=round(cost/abs(p-plan['sl']),5),strong=False,quality=0)
     if q:a.update(q)
     ratio=abs(plan['tp']-p)/a['atr']
@@ -201,12 +207,16 @@ def check_target():
 
 def run():
     if live:
-        try:check_target()
-        except SystemExit:
-            time.sleep(2)
-            check_target()
+        for attempt in range(4):
+            try:
+                check_target()
+                break
+            except SystemExit:
+                if attempt==3:raise
+                time.sleep(2**attempt)
     records=db['records']
     started=time.time()
+    db['scan_start']=started
     now=time.time()
     db['providers']={}
     db.setdefault('fallback_bars',{})
@@ -218,8 +228,11 @@ def run():
     # Rotate markets and timeframes to keep provider traffic low.
     cycle=db.get('cycle',0)
     db['cycle']=cycle+1
-    group=list(dict.fromkeys(list(market.SPOT)+['EURUSD','WTI','USDJPY','USDTRY','GBPUSD']+
-                              SYMBOLS[4+cycle%5::5]+[r['symbol'] for r in records if not r.get('result')]))
+    # Check all open FX pairs each round. Rotate the remaining open venues.
+    core=list(market.SPOT)+['EURUSD','WTI','USDJPY','USDTRY','GBPUSD','USDCHF',
+                           'USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','USDZAR']
+    group=list(dict.fromkeys([s for s in core+SYMBOLS[4+cycle%2::2] if sessions.session(s,now)]
+                             +[r['symbol'] for r in records+db.get('shadow',[]) if not r.get('result')]))
     # Refresh watched symbols without changing the publication rotation.
     watched={x['symbol'] for x in db.get('watch',[]) if now<=x['until']}
     requested=group+sorted(watched-set(group))
@@ -241,7 +254,9 @@ def run():
     v6.audit(records,quotes,now,history)
     v6.monitor(db,now,quotes)
     quotes={s:q for s,q in quotes.items() if s in group}
-    if live:v6.backfill(db,now)
+    if live:
+        v6.backfill(db,now)
+        feeds_v5.refresh_minutes(db,now)
     feeds_v5.warm(db,now)
     official=context_v5.refresh(db,time.time()) if live else {}
     macros=macro6.refresh(db,time.time()) if live else []
@@ -255,43 +270,55 @@ def run():
 
     now=time.time()
     seen=db.setdefault('quote_times',{})
-    quotes={s:q for s,q in quotes.items() if sessions.ready(s,q,now) and q[0]>seen.get(s,0)}
+    reasons={}
+    def reject(symbol,term,reason):
+        reasons[reason]=reasons.get(reason,0)+1
+        print('Eleme',symbol,term,reason)
+    valid={s:q for s,q in quotes.items() if sessions.ready(s,q,now)}
+    quotes={s:q for s,q in valid.items() if q[0]>seen.get(s,0)}
+    for s in group:
+        if s not in quotes:
+            reject(s,'-', 'seans_kapalı' if not sessions.session(s,now) else
+                   'tekrar' if s in valid else 'fiyat_yok' if not results[s] else 'fiyat_geçersiz')
+
     seen.update({s:q[0] for s,q in quotes.items()})
+    print('Kaynaklar', {s:db['providers'].get(s) for s in quotes})
     print('Güncel fiyat sayısı',len(quotes),'Haber kaynakları',active,flush=True)
-    best=trial=None
+    ranked=[]
+    trial=None
     factors={}
     axes={}
     opportunities=[]
     counts={}
-    pool_quotes={s:q for s,q in results.items() if q and sessions.ready(s,q,now) and market.sane(s,q[1],daily)}
-    rates={s:q[1] for s,q in quotes.items()}
+    rates={s:q[1] for s,q in valid.items()}
+    pool_quotes=valid
     gate=events.blocked(calendar,now)
-    if gate:print('Yeni sinyal bekliyor',gate)
+    if gate:reject('*','-','takvim');print('Yeni sinyal bekliyor',gate)
     for s in ([] if gate else quotes):
-        if time.time()-started>275:break
+        if time.time()-started>275:reject(s,'-','süre');break
         hold,macro=macro6.context(s,macros,now,quotes)
-        if hold:continue
+        if hold:reject(s,'-','makro');continue
         view,label,conflict=events.bias(s,items,now)
         extra,reason,blocked=events.issuer_bias(s,items,now)
-        if blocked or (extra and view and extra!=view):continue
+        if blocked or (extra and view and extra!=view):reject(s,'-','şirket_haberi');continue
         if extra:view,label=extra,reason
-        if conflict:continue
+        if conflict:reject(s,'-','çelişki');continue
         headline=news.context(s,items,now)
-        if headline is None:continue
+        if headline is None:reject(s,'-','haber_bekleme');continue
         terms=['Kısa',('Orta','Uzun','3 ay','6 ay')[cycle%4]]
         for term in terms:
-            if not (allowed(records,s,term,now) or allowed(lab,s,term,now)):continue
-            try:pair=candidate(s,term,headline,now,quotes,rates)
+            if not (allowed(records,s,term,now) or allowed(lab,s,term,now)):reject(s,term,'kota');continue
+            try:pair=candidate(s,term,headline,now,quotes,rates,reject)
             except Exception as e:
-                print('Veri',s,type(e).__name__)
+                reject(s,term,'veri_'+type(e).__name__)
                 continue
             if not pair:continue
             r,bars=pair
-            if view and view!=r['sign']:continue
+            if view and view!=r['sign']:reject(s,term,'ters_haber');continue
             if view:r['event']=label
             def duplicate(rows):
                 return any(x.get('bar')==r['bar'] and x['symbol']==s and x.get('tf')==r['tf'] for x in rows)
-            if duplicate(records):continue
+            if duplicate(records):reject(s,term,"aynı_mum");continue
             if r.get('version')==6:
                 if s not in axes:axes[s]=v6.trends(s,quotes,db,now)
                 r['axes']=axes[s]
@@ -301,7 +328,7 @@ def run():
             risk=v5.penalty(s,r['sign'],pool_quotes,records)
             n=v5.score(r,view,signals,risk,sessions.ready(s,quotes[s],time.time()))
             counts[r['grade']]=counts.get(r['grade'],0)+1
-            if n<70:continue
+            if n<70:reject(s,term,'puan_70_altı');continue
             r['official']=context_v5.select(s,official)
             for name,value in r['official'].items():
                 if value['delta']:r['flags'][name+' artış']=value['delta']>0
@@ -311,15 +338,17 @@ def run():
                 r['confidence']=v6.confidence(r,records)
                 opportunities.append(r)
                 if r['entry_mode']=='Geri çekilme bekle':r['baseline']=False
+            if not r['baseline']:reject(s,term,'deneysel_veya_bekle')
+            elif not allowed(records,s,term,now):reject(s,term,'yayın_kotası')
+            elif not quality.portfolio(records,s,r['sign'],now):reject(s,term,'portföy')
             r['lab']='V6' if r['baseline'] else 'Deneysel'
             # Only already deployed V4 setups may pass into live publication.
             rank=(round(r['score'],1),int(bool(view)),term=='Kısa',priority(s,records,now))
-            if (n>=80 and r['baseline'] and allowed(records,s,term,now) and quality.portfolio(records,s,r['sign'],now)
-                    and (not best or rank>best[0])):best=rank,r,bars
-            if ((n<80 or not r['baseline']) and not duplicate(lab) and allowed(lab,s,term,now) and quality.portfolio(lab,s,r['sign'],now)
+            if n>=70 and r['baseline'] and allowed(records,s,term,now) and quality.portfolio(records,s,r['sign'],now):
+                ranked.append((rank,r,bars))
+            if (not r['baseline'] and not duplicate(lab) and allowed(lab,s,term,now) and quality.portfolio(lab,s,r['sign'],now)
                     and (not trial or rank>trial[0])):trial=rank,dict(r,shadow=True)
-    for x in opportunities:
-        if not best or best[1] is not x:v6.watch(db,x,'Filtre veya sıralama')
+    published=None
     print('V6 puan dağılımı',counts,'Takvim',len(macros))
     if trial and not events.blocked(calendar,time.time()):
         r=trial[1]
@@ -333,8 +362,8 @@ def run():
             else:
                 twin=v5.variant(r)
                 if twin:shadow.append(twin)
-    if best:
-        _,r,bars=best
+    for _,r,bars in sorted(ranked,key=lambda x:x[0],reverse=True)[:4]:
+        if time.time()-started>340:break
         q=fetch(r['symbol'])
         if (sessions.ready(r['symbol'],q,time.time()) and q[0]>=r['quote'] and 0<=time.time()-r['quote']<=300
                 and not events.blocked(calendar,time.time()) and market.sane(r['symbol'],q[1],daily)
@@ -342,7 +371,8 @@ def run():
             r['start']=r['cursor']=time.time()
             r['end']=deadline(r['term'],r['start'])
             r['ref']=db['providers'][r['symbol']]
-            pic=draw(r,bars)
+            pic=recovery.picture(draw,r,bars)
+            if not pic:reject(r['symbol'],r['term'],'görsel');continue
             check=time.time()
             if (sessions.ready(r['symbol'],q,check) and not events.blocked(calendar,check)
                     and not macro6.context(r['symbol'],macros,check,{})[0]
@@ -357,6 +387,13 @@ def run():
                 else:
                     twin=v5.variant(r)
                     if twin:shadow.append(twin)
+                published=r
+                break
+            else:reject(r['symbol'],r['term'],'görsel_sonrası_kontrol')
+        else:reject(r['symbol'],r['term'],'son_kontrol')
+    for x in opportunities:
+        if x is not published:v6.watch(db,x,'Filtre veya sıralama')
+    print('Eleme özeti',reasons)
     # An extra observation during active tracking, without opening a second publisher.
     if live and os.getenv('GITHUB_ACTIONS')=='true':
         opened=[r for r in records+shadow if not r.get('result') and sessions.session(r['symbol'],time.time())]
@@ -371,7 +408,7 @@ def run():
         db[name]=[r for r in rows if not r.get('result') or now-r.get('closed',r['start'])<365*86400]
         db.setdefault('stats',{})[name]=v5.report(db[name])
     db['heartbeat']=time.time()
-    db['health']={'lag_seconds':lag,'fresh':len(quotes),'news':len(active),'grades':counts,
+    db['health']={'rejections':reasons,'lag_seconds':lag,'fresh':len(quotes),'news':len(active),'grades':counts,
                   'pending':sum('pending' in (r.get('reply'),r.get('message')) for r in records)}
     db['health']['watch']=len(db.get('watch',[]))
     db['health']['calendar_events']=len(macros)
@@ -390,10 +427,14 @@ def run():
     if live and os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as fh:
             print('### V6 •',today,'TSİ','\n\n',len(quotes),'güncel fiyat •',len(active),'haber akışı •',lag,'sn tarama arası',file=fh)
+            print('Puanlar',counts,'Eleme',reasons,file=fh)
             print('Günlük tarama',reports[today]['scans'],'· gecikme',reports[today]['delays'],
                   '· en uzun ara (sn)',reports[today]['max_lag'],file=fh)
     print('Tarama bitti. Açık senaryo sayısı',sum(not r.get('result') for r in records))
     save()
+
+def scan_due(state,now):
+    return now-state.get('scan_start',state.get('heartbeat',0))>=540
 
 if __name__=='__main__':
     from dotenv import load_dotenv
@@ -413,6 +454,6 @@ if __name__=='__main__':
             print('Şifreli kayıt ve yedek doğrulandı.')
         except Exception:
             print('::warning::Yedek doğrulanamadı')
-    if '--backup' in sys.argv and time.time()-db.get('heartbeat',0)<1200:
+    if "--backup" in sys.argv and not scan_due(db,time.time()):
         print('Son tarama güncel, yedek tarama gerekmedi.')
     else:run()

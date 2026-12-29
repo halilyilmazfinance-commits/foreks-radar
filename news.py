@@ -63,8 +63,14 @@ def scan(cycle=0):
 
     with ThreadPoolExecutor(10) as pool:
         items=sorted([e for found in pool.map(fetch,batch) for e in found],reverse=True)
+        # Rotate to other batches only when the first pass lacks two publishers.
+        for offset in (1,2,3):
+            if len({publisher(x[1]) for x in items})>=2:break
+            other=[it for i,it in enumerate(CATALOG) if i%4==(cycle+offset)%4 and it not in batch]
+            other.extend((site,indexed(site)) for i,site in enumerate(SITES) if i%6==(cycle+offset)%6)
+            items.extend(e for found in pool.map(fetch,other) for e in found)
     unique={}
-    for row in items:
+    for row in sorted(items,reverse=True):
         key=re.sub(r'[^a-z0-9çğıöşü]+','',row[2].lower())[:100]
         if key:unique.setdefault(key,row)
     return list(unique.values())

@@ -45,8 +45,8 @@ Toplam açık sinyal ve günlük SL sayısına sınır yoktur. Günlük yeni yay
 
 Puan 0–100 arası bir seçim ölçüsüdür. Kazanma olasılığı vermez. Trend 15, dört mumluk üst zaman grupları 15, destek ve direnç 10, likidite 10, momentum 10, haber ve temel faktörler 15, risk/getiri 10, hacim 5, oynaklık 5 ve seans 5 puan getirir. Eşleşen zaman aralıklarında en az 20 ortak getiri varsa yönlü korelasyon ve ortak USD riski için en fazla 10 puan düşülür. Fiyat, seans, haber, maliyet ve portföy kontrolleri sürer.
 
-- Canlı adaylarda V4 kırılım şartı ve en az 80 puan aranır. 90 ve üzeri Elite, 80–89 Güçlü. Her taramada en yüksek sıralı uygun aday seçilir.
-- 70–79 ve deneysel rejimler yalnız sessiz seçim havuzuna girer. Her taramada en çok bir uygun sessiz aday seçilir. Eş zamanlı alternatif ATR hedefleri ayrı izlenir. Laboratuvar otomatik kural değiştiremez. 70 altı elenir.
+- Canlı adaylarda V4 kırılım şartı ve en az 70 puan aranır. 90 ve üzeri Elite, 80–89 Güçlü, 70–79 Standart. Her taramada en yüksek sıralı uygun aday seçilir.
+- Deneysel rejimler yalnız sessiz seçim havuzuna girer. Her taramada en çok bir uygun sessiz aday seçilir. Eş zamanlı alternatif ATR hedefleri ayrı izlenir. Laboratuvar otomatik kural değiştiremez. 70 altı elenir.
 - Yapı ve likidite için mekanik fiyat örüntüleri kullanılır. Arz ve talep şeritleri 20 mumluk uçların 0,2 ATR çevresidir. Bunlar bekleyen emir ölçümü değildir. Hacimsiz veride VWAP ve hacim puanı verilmez.
 - Yahoo Finance üzerinden uygun olduğunda DXY, ABD 10 yıllık tahvil getirisi, VIX, Brent, sektör fonları ve BIST endekslerinin son tamamlanmış bir saatlik yönü izlenir. İlgili şirket, Fed, ECB, TCMB, OPEC, stok ve talep haberlerinde iki farklı yayıncı filtresi uygulanır. Gündem başlığı tek kaynaklı olabilir. KAP taraması endekslenmiş haberlerle sınırlıdır. Eksik faktör yön puanı getirmez.
 - Spot metal ve döviz fiyatlarında Swissquote erişilebildiğinde karşılaştırma ve yedek fiyat işlevi görür. Tek kaynakla izleme mümkündür. Hisse ve vadeli kontratlarda iki Yahoo adresi bağımsız teyit sayılmaz. XAU ve XAG için eksik geçmişte Dukascopy BID dakikalarından saatlik mum yükleme denenir. Veri yoksa örnekler birikir. Geçmiş veri emir dolumunu göstermez.
@@ -98,3 +98,10 @@ Uzak hedeflerde daha fazla gözlem belirsiz kaldı. Bu örneklemle daha yüksek 
 ABD Hazinesi günlük 2 ve 10 yıllık nominal, 10 yıllık reel getiri değişimleri ile EIA haftalık ticari ham petrol stoku, üretim ve rafineri kapasite kullanım değişimleri erişilebildiğinde saatlik yenilenir. Bunlar yayın anında bilinen son tarihli gözlemlerdir. Haftalık değişim beklenti sürprizi anlamına gelmez. Yeni faktörler ve mevcut yön teyitleri ayrı ölçülür. Yeni seriler canlı puanı değiştirmez. Verisiz gözlemler karşılaştırmadan çıkarılır. Gösterge karşılaştırması nedensel etki göstermez.
 
 Geçmiş testte yalnız USDJPY için Yahoo'nun JPY=X ve USDJPY=X adları kabul edilir. 20 Ekim–28 Aralık 2026 aralığında 10 ürün için düzeltilmiş karşılaştırma tekrarlandı. Son dönem 1R grubunda 16 adaydan 6 TP, 8 SL, 2 belirsiz sonuç çıktı. Fiyatlanan 14 senaryoda tahmini ortalama −0,2191 R ve toplam −3,067 R elde edildi. Bu teknik test canlı V6'nın tamamını kapsamaz.
+
+### V6 tarama ve yedekler
+Bir görev 10 dakika arayla en fazla 15 tur çalışır. GitHub zamanlaması, yedek zamanlama ve elle başlatma aynı eşzamanlılık grubunu kullanır. Görevler arasındaki boşluk GitHub yoğunluğuna bağlıdır. Açık döviz çiftleri her turda, diğer açık piyasalar dönüşümlü taranır. Son kontrolde uygunluğunu kaybeden aday yerine sıradaki üç aday kontrol edilebilir.
+
+- Yedek fiyat yolları aynı sağlayıcıdan gelebilir. Yahoo M1, M5 ve H1 sorgularında yalnız güncel piyasa zaman damgası kabul edilir. Metallerde Swissquote, ters kotasyon ve erişilebilirse son kapanmış Dukascopy BID dakikası denenir.
+- Dakika verilerinden yalnız eksiksiz gruplar oluşturulur. Uygun grafik verisi yoksa işlem üretilmez. Haber kapsamı yetersizse diğer üç kaynak grubu denenir.
+- Telegram bağlantısı kurulamamışsa veya hız sınırı açıkça bildirilmişse sınırlı tekrar yapılır. Teslim belirsizse otomatik tekrar yoktur. 70 puan yayın için asgari koşuldur. Risk, haber, tekrar ve deneysel strateji kontrolleri sürer.

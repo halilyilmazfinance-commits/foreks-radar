@@ -8,7 +8,7 @@ import quality
 WEIGHTS=dict(trend=15,mtf=15,zone=10,liquidity=10,momentum=10,news=15,rr=10,volume=5,volatility=5,session=5)
 
 def grade(n):
-    return 'Elite' if n>=90 else 'Güçlü' if n>=80 else 'Sessiz' if n>=70 else 'Ele'
+    return 'Elite' if n>=90 else 'Güçlü' if n>=80 else 'Standart' if n>=70 else 'Ele'
 
 def directional(b):
     # Wilder smoothing and trailing Supertrend bands

@@ -46,16 +46,16 @@ def telegram(text,image=None,parent=None):
     method='sendPhoto' if image else 'sendMessage'
     data['caption' if image else 'text']=text
     import time
-    for retry in range(2):
+    for retry in range(4):
         try:
             res=httpx.post('https://api.telegram.org/bot'+os.environ['RADAR_TOKEN']+'/'+method,
                            data=data,files={'photo':('radar.png',image,'image/png')} if image else None,timeout=20)
         except (httpx.ConnectError,httpx.ConnectTimeout):
-            if retry:raise
-            time.sleep(1)
+            if retry==3:raise
+            time.sleep(2**retry)
             continue
         payload=res.json()
-        if res.status_code==429 and retry==0:
+        if res.status_code==429 and retry<3:
             wait=payload.get('parameters',{}).get('retry_after',5)
             if 0<wait<=20:
                 time.sleep(wait)
