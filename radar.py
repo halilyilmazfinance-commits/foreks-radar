@@ -69,7 +69,10 @@ def candidate(s,term,headline,now,quotes,rates,reject=None):
             return skip('bozuk_mum')
         return skip('teknik_koşul')
     print('Teknik aday',s,term,a['regime'])
-    t,p,_=quotes[s]
+    return build_plan(s,term,headline,now,quotes[s],rates,bars,tf,a,skip)
+
+def build_plan(s,term,headline,now,quote,rates,bars,tf,a,skip):
+    t,p,_=quote
     unit,digits,fx=market.contract(s,p,rates)
     p=round(p,digits)
     plan=levels(p,0,a,10**-digits,digits,lambda v:(v-p)*a['sign']*unit*fx)
@@ -88,6 +91,37 @@ def candidate(s,term,headline,now,quotes,rates,reject=None):
     ref='Gold API (örneklenmiş)' if s in market.SPOT else 'Yahoo Finance '+market.source(s)
     return dict(**plan,**a,symbol=s,term=term,eta=eta,news=headline,unit=unit,fx=fx,
                 ref=db["providers"].get(s,ref),tf=tf,quote=t,version=6,bar=bars[-1][0],start=now,end=deadline(term,now),cursor=now),bars
+
+def refresh_entry(r,bars,q,rates,records,now):
+    # Same closed setup only. Never move a target already crossed or reuse a stale quote.
+    s=r['symbol']
+    if not q:return 'son_fiyat_yok'
+    if not sessions.ready(s,q,now):return 'son_seans_veya_fiyat_eski'
+    if q[0]<r['quote']:return 'son_zaman_geriledi'
+    if not 0<=now-r['quote']<=300:return 'ilk_fiyat_eski'
+    if r.get('version')!=6:return None if abs(q[1]-r['entry'])<=.1*r['atr'] else 'son_sapma'
+    if not min(r['tp'],r['sl'])<q[1]<max(r['tp'],r['sl']):return 'seviye_geçildi'
+    if now-r['bar']>=2*market.SECONDS[r['tf']]:return 'yeni_mum'
+    if abs(q[1]-r['entry'])<=.1*r['atr']:return
+    if q[0]<=r['quote']:return 'aynı_zamanda_farklı_fiyat'
+    if abs(q[1]-r['entry'])>.4*r['atr']:return 'son_sapma'
+    a=v5.features(bars)
+    if not a or not a['baseline'] or a['sign']!=r['sign']:return 'kırılım_değişti'
+    reason=[]
+    pair=build_plan(s,r['term'],r['news'],now,q,dict(rates,**{s:q[1]}),bars,r['tf'],a,reason.append)
+    if not pair:return 'yeni_'+reason[0]
+    new=pair[0]
+    for key in ('axes','event','macro','official','lab'):
+        if key in r:new[key]=r[key]
+    new['entry_mode']=v6.align(new)
+    if new['entry_mode']=='Geri çekilme bekle':return 'yeni_trend_ters'
+    n=v5.score(new,r['sign'] if r.get('event') else 0,r['drivers'],r['risk_penalty'],True)
+    if n<70:return 'yeni_puan_düşük'
+    new['confidence']=v6.confidence(new,records)
+    new['flags']={**r['flags'],**new['flags']}
+    print('Giriş yeniden hesaplandı',s,n)
+    r.update(new)
+    return None
 
 def outcome(r,rows,now,period=60):
     symbol=r['symbol']
@@ -267,6 +301,7 @@ def run():
         v6.backfill(db,now)
         feeds_v5.refresh_minutes(db,now)
     feeds_v5.warm(db,now)
+    if live:recovery.spot_archive(db,time.time())
     print('Metal H1 mum sayıları',{s:len(db['hourly'].get(s,[])) for s in market.SPOT})
     official=context_v5.refresh(db,time.time()) if live else {}
     macros=macro6.refresh(db,time.time()) if live else []
@@ -377,9 +412,11 @@ def run():
     for _,r,bars in sorted(ranked,key=lambda x:x[0],reverse=True)[:4]:
         if time.time()-started>340:break
         q=fetch(r['symbol'])
-        if (sessions.ready(r['symbol'],q,time.time()) and q[0]>=r['quote'] and 0<=time.time()-r['quote']<=300
-                and not events.blocked(calendar,time.time()) and market.sane(r['symbol'],q[1],daily)
-                and abs(q[1]-r['entry'])<=.1*r['atr']):
+        check=time.time()
+        issue=refresh_entry(r,bars,q,rates,records,check)
+        if issue:reject(r['symbol'],r['term'],issue);continue
+        if not market.sane(r['symbol'],q[1],daily):reject(r['symbol'],r['term'],'son_kur');continue
+        if not events.blocked(calendar,check):
             r['start']=r['cursor']=time.time()
             r['end']=deadline(r['term'],r['start'])
             r['ref']=db['providers'][r['symbol']]
@@ -402,7 +439,7 @@ def run():
                 published=r
                 break
             else:reject(r['symbol'],r['term'],'görsel_sonrası_kontrol')
-        else:reject(r['symbol'],r['term'],'son_kontrol')
+        else:reject(r['symbol'],r['term'],'son_takvim')
     for x in opportunities:
         if x is not published:v6.watch(db,x,'Filtre veya sıralama')
     print('Eleme özeti',reasons)

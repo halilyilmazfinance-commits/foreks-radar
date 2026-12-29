@@ -95,3 +95,29 @@ def picture(draw,r,bars):
             return buf.getvalue()
         except (OSError,ValueError,IndexError,ZeroDivisionError):continue
     return None
+
+def spot_archive(db,now):
+    """Exact spot symbols only. Reject futures, proxies and old or inconsistent data."""
+    import feeds_v5
+    from concurrent.futures import ThreadPoolExecutor
+    def load(s):
+        current=db['samples'].get(s)
+        hist=db['hourly'].get(s,[])
+        if not current or len(hist)>=150 or not fresh((current[-1][0],current[-1][4]),now):return
+        for tf in ('H1','M30','M15'):
+            try:
+                ts,price,rows=market.yahoo(s,tf)
+                if not fresh((ts,price),time.time()) or abs(price/current[-1][4]-1)>.003:continue
+                b=resample(rows,market.SECONDS[tf],3600,now)
+                if len(b)<100 or now-b[-1][0]>7920 or abs(b[-1][4]/price-1)>.03:continue
+                if not all(all(map(isfinite,x)) and 0<x[3]<=min(x[1],x[4])<=max(x[1],x[4])<=x[2] for x in b):continue
+                merged={x[0]:x for x in hist+b}
+                db['hourly'][s]=sorted(merged.values())[-30000:]
+                db.setdefault('backfill',{})[s]='Yahoo '+market.source(s)+' '+tf
+                print('Spot geçmişi',s,tf,len(b))
+                return
+            except (OSError,TypeError,KeyError,IndexError,ValueError):continue
+        print('Spot arşivleri yetersiz',s,len(hist))
+    if now-db.get('spot_archive_check',0)<3600:return
+    db['spot_archive_check']=now
+    with ThreadPoolExecutor(2) as pool:list(pool.map(load,('XAUUSD','XAGUSD')))

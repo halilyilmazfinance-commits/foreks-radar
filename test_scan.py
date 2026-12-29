@@ -109,3 +109,30 @@ class Horizon(unittest.TestCase):
         with patch.object(v6,'history',side_effect=[[],[[1,100,100,100,100,0]]]):
             v6.backfill(db,1798541000)
         self.assertEqual(len(db['hourly']['XAUUSD']),1)
+
+    def test_reprice_guards(self):
+        from test_radar import sample
+        import v5,v6
+        x,b=sample()
+        now=x['start']
+        self.assertEqual(radar.refresh_entry(x,b,None,{},[],now),'son_fiyat_yok')
+        with patch.object(radar,'db',{'providers':{}},create=True),patch.object(radar.sessions,'ready',return_value=True):
+            r=radar.build_plan('XAUUSD','Kısa','',now,(now,x['entry'],[]),{},b,'M15',v5.features(b),self.fail)[0]
+            r.update(axes=dict.fromkeys(v6.FRAMES,1),drivers={'a':1,'b':1},risk_penalty=0)
+            p=r['entry']
+            self.assertEqual(radar.refresh_entry(r,b,(now+1,r['tp'],[]),{},[],now+1),'seviye_geçildi')
+            self.assertEqual(radar.refresh_entry(r,b,(now+1,p+2*r['atr'],[]),{},[],now+1),'son_sapma')
+            fresh=p+.12*r['atr']
+            self.assertIsNone(radar.refresh_entry(r,b,(now+1,fresh,[]),{},[],now+1))
+            self.assertEqual(r['entry'],round(fresh,2))
+            self.assertGreaterEqual(r['score'],70)
+
+    def test_spot_archive(self):
+        import recovery
+        now=360000
+        b=[[i*3600,100,102,99,101,0] for i in range(100)]
+        for price,expected in [(101,100),(115,0)]:
+            db={'samples':{'XAUUSD':[[now,101,101,101,101,0]]},'hourly':{}}
+            with patch('time.time',return_value=now),patch.object(market,'yahoo',return_value=(now,price,b)):
+                recovery.spot_archive(db,now)
+            self.assertEqual(len(db['hourly'].get('XAUUSD',[])),expected)
