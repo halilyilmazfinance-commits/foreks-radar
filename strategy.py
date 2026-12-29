@@ -83,28 +83,38 @@ def analyse(bars):
     return dict(sign=sign, atr=atr, rsi=rsi, level=level, vol=vol,
                 score=min(2,vol)*3 + min(2,abs(fast[-1]-slow[-1])/atr)*3)
 
-def levels(entry, spread, setup, step, digits, profit, minimum=0):
-    """Prefer $500. Fall back to volatility bands where one lot is incompatible."""
-    atr, d = setup['atr'],setup['sign']
-    gap = d*(entry-setup['level'])
-    if not 0 < gap < 1.2*atr or not 0 <= spread < .16*atr or step<=0:
-        return
-    low = max(1.25*atr,gap+.35*atr,minimum+spread)
-    if low>4*atr:
-        return
-    def price(dist):
-        return round(round((entry+d*dist)/step)*step,digits)
-    base = profit(price(atr))
-    if not base or base<=0:
-        return
-    dist = max(low,min(4*atr,500*atr/base))
-    tp,sl = price(dist),price(-dist)
-    if min(tp,sl)<=0 or min(abs(entry-tp),abs(entry-sl)) <= minimum+spread:
-        return
-    gain, loss = profit(tp), profit(sl)
-    if not gain or not loss or not (gain>0>loss and .90<=gain/-loss<=1.12):
-        return
-    return dict(entry=entry,tp=tp,sl=sl,gain=gain,loss=loss,digits=digits)
+USD_TARGET=500
+
+def fixed_plan(entry,sign,digits,unit,fx):
+    """One reference lot, USD conversion frozen at selection, whole price steps only."""
+    from decimal import Decimal,ROUND_HALF_UP
+    if sign not in (1,-1) or not 0<=digits<=10:return
+    if not all(isfinite(x) and x>0 for x in (entry,unit,fx)):return
+    step=Decimal(1).scaleb(-digits)
+    price=Decimal(str(entry)).quantize(step,rounding=ROUND_HALF_UP)
+    tick_usd=Decimal(str(unit))*Decimal(str(fx))*step
+    # FX inversions such as 1/150 may have a tiny floating point residual.
+    steps=int((Decimal(USD_TARGET)+Decimal('0.000000001'))//tick_usd)
+    if steps<1:return
+    offset=steps*step*sign
+    target,stop=price+offset,price-offset
+    if min(target,stop)<=0:return
+    gain=float((steps*tick_usd).quantize(Decimal('0.00000001'),rounding=ROUND_HALF_UP))
+    if not 0<gain<=USD_TARGET:return
+    return dict(entry=float(price),tp=float(target),sl=float(stop),gain=gain,loss=-gain,digits=digits)
+
+def levels(entry,spread,setup,digits,unit,fx,minimum=0):
+    atr,d=setup['atr'],setup['sign']
+    plan=fixed_plan(entry,d,digits,unit,fx)
+    if not plan:return
+    gap=d*(plan['entry']-setup['level'])
+    if not 0<gap<1.2*atr or not 0<=spread<.16*atr:return
+    if abs(plan['entry']-plan['sl'])<=minimum+spread:return
+    return plan
+
+def verify_plan(r):
+    expected=fixed_plan(r['entry'],r['sign'],r['digits'],r['unit'],r['fx'])
+    return bool(expected and all(r.get(k)==v for k,v in expected.items()))
 
 def resolve(r,ticks):
     # Reject prior quotes, including the tick used to form the signal.

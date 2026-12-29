@@ -8,7 +8,7 @@ from publish import telegram,mirror,caption,tp_message,WARNING
 from chart import draw
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
-from strategy import day
+from strategy import day,verify_plan
 from math import isfinite
 
 def storage():
@@ -78,7 +78,7 @@ def build_plan(s,term,headline,now,quote,rates,bars,tf,a,skip):
     t,p,_=quote
     unit,digits,fx=market.contract(s,p,rates)
     p=round(p,digits)
-    plan=levels(p,0,a,10**-digits,digits,lambda v:(v-p)*a['sign']*unit*fx)
+    plan=levels(p,0,a,digits,unit,fx)
     if not plan:return skip('hedef_stop')
     cost=quality.friction(s,p)
     q=quality.setup(bars,a,plan,cost)
@@ -444,6 +444,14 @@ def run():
         issue=refresh_entry(r,bars,q,rates,records,check)
         if issue:reject(r['symbol'],r['term'],issue);continue
         if not market.sane(r['symbol'],q[1],daily):reject(r['symbol'],r['term'],'son_kur');continue
+        if r.get('version')==6:
+            if not verify_plan(r):
+                reject(r['symbol'],r['term'],'lot_tutarı')
+                continue
+            currency=market.conversion_symbol(r['symbol'])
+            if currency and not sessions.ready(currency,valid.get(currency),check):
+                reject(r['symbol'],r['term'],'eski_dönüşüm_kuru')
+                continue
         checked.append((selection.order(r,records,check),r,bars,q))
     for _,r,bars,q in sorted(checked,key=lambda x:x[0],reverse=True):
         check=time.time()
@@ -461,6 +469,11 @@ def run():
                     and allowed(records,r['symbol'],r['term'],check)):
                 r['start']=r['cursor']=check
                 r['end']=deadline(r['term'],check)
+                if r.get('version')==6:
+                    currency=market.conversion_symbol(r['symbol'])
+                    if currency and not sessions.ready(currency,valid.get(currency),check):continue
+                    if not verify_plan(r):continue
+                    print('1 lot USD kontrolü',r['symbol'],r['gain'],r['loss'])
                 records.append(r)
                 send(r,caption(r),pic)
                 if r.get('version')==6:

@@ -14,7 +14,7 @@ def scan(s,rows,fx):
         if not a or s=='DAX' and t not in fx:continue
         u,digits,rate=market.contract(s,p,{'USDJPY':p,'EURUSD':fx.get(t)})
         d=a['sign']
-        plan=levels(p,0,a,10**-digits,digits,lambda x:(x-p)*d*u*rate)
+        plan=levels(p,0,a,digits,u,rate)
         if not plan:continue
         cost=quality.friction(s,p)
         risk=abs(p-plan['sl'])

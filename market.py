@@ -94,6 +94,12 @@ def spot(s,cache):
     del rows[:-5000]
     return t,price,rows
 
+def conversion_symbol(s):
+    if s in TR_STOCK:return 'USDTRY'
+    if s=='DAX':return 'EURUSD'
+    if s in US or s in SPOT or s in TICKERS or s.endswith('USD') or s.startswith('USD'):return None
+    return 'GBPUSD' if s.endswith('GBP') else 'USD'+s[3:]
+
 def contract(s,price,rates):
     if s in US+TR_STOCK:
         return 100,2,1 if s in US else 1/rates['USDTRY']
@@ -105,8 +111,12 @@ def contract(s,price,rates):
                      'NASDAQ':(20,2),'DAX':(25,2),'SP500':(50,2)}[s]
         return unit,digits,rates['EURUSD'] if s=='DAX' else 1
     currency=s[3:]
-    fx=1 if currency=='USD' else rates['GBPUSD'] if currency=='GBP' else 1/rates['USD'+currency]
-    return 100000,3 if currency=='JPY' else 5,fx
+    digits=3 if currency=='JPY' else 5
+    if s.startswith('USD'):fx=1/round(price,digits)
+    elif currency=='USD':fx=1
+    elif currency=='GBP':fx=rates['GBPUSD']
+    else:fx=1/rates['USD'+currency]
+    return 100000,digits,fx
 
 SECONDS={'M5':300,'M15':900,'M30':1800,'H1':3600,'H4':14400,'D1':86400,'W1':604800,'MN1':2678400}
 

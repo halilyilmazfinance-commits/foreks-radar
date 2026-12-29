@@ -9,6 +9,11 @@ Telegram için otomatik piyasa senaryoları. Aracı kurum terminaline bağlanmaz
 ## Telegram yayın biçimi
 Sinyalde ürün, BUY veya SELL yönü, vade, giriş, TP, SL, 100 üzerinden kalite puanı ve yıldızlar yer alır. 70–79 bir, 80–89 iki, 90–100 üç yıldızdır. Yön kararında iki yayıncıyla doğrulanan haber kullanılırsa kısa özet ile ilgili kaynağın bağlantısı eklenir. Diğer sinyallerde Teknik Analiz yazar. Son bölümde destek, direnç ve yatırım tavsiyesi uyarısı vardır. Geçmiş mesajlar değişmez.
 
+## Bir referans lot için brüt 500 USD hedef ve stop
+Her ürünün kendi sözleşme çarpanı, model fiyat hassasiyeti ve USD dönüşüm kuru kullanılır. Giriş fiyatının iki yanında eşit sayıda fiyat adımı seçilir. 500 USD bir tam adım sayısına denk gelmiyorsa her iki taraf 500 USD’yi aşmayan en yakın tutara indirilir. Sıfır veya negatif bir seviye çıkarsa işlem elenir. Dönüşüm kuru eksik veya eskiyse yayın yapılmaz.
+
+Örneğin 100 ons altın için 5,00 USD, 5.000 ons gümüş için 0,100 USD ve 100.000 birim EURUSD için 0,00500 fiyat mesafesi kullanılır. Bunlar modeldeki çarpanlardır. Kur değişimi, açılış boşluğu, fiyat kayması ve giderler gerçek sonucu değiştirebilir. Geçmiş sinyallerin seviyeleri olduğu gibi kalır. Farklı risk katsayılarıyla oluşturulan sessiz karşılaştırmalar yayımlanmaz. Aşağıdaki eski tarihsel testler yeni hedef kuralının performansını ölçmez.
+
 ## Günlük hedef ve seçim
 Türkiye gününde hedef ve üst sınır 20 yayındır. Her turda geçmiş seçim listesinden bağımsız olarak yeni fiyatlarla en az 20 farklı ürün ve grafik kombinasyonunda giriş, hedef ve stop planı aranır. Kırılımı bekleyen koşullu planlar bu sayıya dahildir. Bunlar tetiklenmiş sinyal veya gerçekleşmiş işlem sayılmaz. Yeterli plan yoksa ya da hiçbir aday kontrolleri geçmiyorsa o turda yayın yapılmaz.
 
@@ -39,7 +44,7 @@ Yerel deneme için Python 3.12, pip install -r requirements.txt, python -m unitt
 - Gold API üzerinden XAU, XAG, XPD ve XPT için gözlenen spot fiyatlar birikir. Kısa vadede en az 100 farklı tamamlanmış saatlik mum gerekir. Aradaki fiyat hareketleri kaçabilir. Uzun vadelerde yeterli tarihçe olmadan sinyal verilmez.
 - Diğer ürünler dönüşümlü olarak Yahoo Finance grafik akışından izlenir. Veri sağlayıcı erişimi ve yayın hakları kullanıcı tarafından kontrol edilmelidir. CL=F, BZ=F ve NG=F gibi semboller vadeli kontrat referanslarıdır. Endeks ve hisse listeleri sabittir. Fiyatlar işlem yapılabilir kotasyon garantisi taşımaz. Gecikmesi 5 dakikayı aşan fiyatla yeni sinyal açılmaz. Bazı piyasalar sürekli gecikmeli olduğu için hiç sinyal üretmeyebilir.
 - 1 örnek lot, gerçek aracı kurum sözleşmesi değildir. Çarpan ve fiyat kaynağı yalnızca iç kayıtta tutulur. FX 100.000 birim, altın 100 ons, gümüş 5.000 ons, petrol 1.000 varil, hisse 100 adet. Ayrıntı market.py içindedir. Model giriş kurunu sabit tutar. Spread, komisyon, kayma ve swap hariçtir.
-- En az iki güncel haber akışı ve ilgili başlık kontrolü, EMA 20/50, 20 mumluk kırılım, RSI, ATR ve varsa hacim değerlendirilir. Hacim yoksa katsayı nötrdür. 500 USD brüt hedef ve risk, ATR sınırına uydurulur. Bu nedenle tutarlar çok farklı olabilir.
+- En az iki güncel haber akışı ve ilgili başlık kontrolü, EMA 20/50, 20 mumluk kırılım, RSI, ATR ve varsa hacim değerlendirilir. Hacim yoksa katsayı nötrdür. ATR giriş koşullarında kullanılır. Yayımlanan yeni planlarda ATR hedef ve stop mesafesini değiştirmez.
 - Kısa 1–12 saat (20), orta 1–5 gün (5), uzun 1–4 hafta veya 3 ya da 6 takvim ayı (toplam 2). Türkiye günü başına en fazla 20 yeni sinyal. En az 20 dakika ara verilir.
 - Sadece TP yanıtlanır. SL, belirsiz ve süresi dolan sonuçlar sessizdir. Her iki seviyeye tek mumda dokunulmuşsa kazanç yazılmaz. Örneklenen fiyatlar ve eksik mumlar nedeniyle sonuçlar gerçek işlem performansı değildir. Teslimi doğrulanamayan ileti tekrar gönderilmez. Diğer ürünlerin taraması devam eder.
 

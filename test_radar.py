@@ -15,7 +15,7 @@ def sample():
         bars.append([1767600000+i*900,last,max(p,last)+.3,min(p,last)-.3,p,100+i%43])
         a=analyse(bars[-150:])
         if a and a['sign']==1:
-            plan=levels(p,.05,a,.01,2,lambda v:(v-p)*100)
+            plan=levels(p,.05,a,2,100,1)
             if plan:
                 return dict(**a,**plan,term='Kısa',symbol='XAUUSD',start=bars[-1][0]+900,
                             eta='6–12 saat',news=''),bars[-150:]
@@ -30,12 +30,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(Image.open(io.BytesIO(chart.draw(r,b,True))).size,(1500,1460))
     def test_short(self):
         a=dict(atr=2,level=101,sign=-1)
-        r=levels(100,.1,a,.1,1,lambda p:(100-p)*100)
+        r=levels(100,.1,a,1,100,1)
         self.assertEqual((r['tp'],r['sl']),(95,105))
-        self.assertIsNone(levels(100,2,a,.1,1,lambda p:(100-p)*100))
+        self.assertIsNone(levels(100,2,a,1,100,1))
     def test_wrong_size(self):
-        r=levels(100,.05,dict(atr=1,level=99.8,sign=1),.01,2,lambda p:p-100)
-        self.assertEqual(r['gain'],4)
+        r=levels(100,.05,dict(atr=1,level=99.8,sign=1),2,1,1)
+        self.assertIsNone(r)
     def test_limits(self):
         now=1767628800
         rows=[dict(symbol=str(i),term='Kısa',start=now-3000) for i in range(13)]

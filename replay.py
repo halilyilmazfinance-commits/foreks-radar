@@ -32,7 +32,7 @@ def scan(s,rows,fx):
         d=a['sign']
         if s=='DAX' and start not in fx:continue
         units,digits,rate=market.contract(s,p,{'USDJPY':p,'EURUSD':fx.get(start,1)})
-        plan=levels(p,0,a,10**-digits,digits,lambda v:(v-p)*d*units*rate)
+        plan=levels(p,0,a,digits,units,rate)
         if not plan:continue
         cost=quality.friction(s,p)
         check=quality.setup(b,a,plan,cost)
