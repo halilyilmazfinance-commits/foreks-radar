@@ -127,3 +127,7 @@ def continuation(s,b,quote,rates,now):
                 status='puanlandı',model='EMA devam',cost_r=cost,lab='EMA devam',shadow=True,
                 version=6,atr=atr,unit=u,fx=fx,start=now,cursor=now,end=now+43200,quote=quote[0],
                 regime='EMA devam',flags={},hour=datetime.fromtimestamp(now,TR).hour,topic='Teknik')
+
+def challenger_rows(shadow):
+    return [r for r in shadow if r.get('lab')=='Alternatif puan' and not r.get('paired')
+            and r.get('validation')==1 and r.get('shadow')]

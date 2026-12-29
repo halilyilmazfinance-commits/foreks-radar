@@ -7,6 +7,36 @@ from pathlib import Path
 from strategy import TR,day
 import evaluation,allocation
 
+
+def validation(db,now):
+    """Read-only review. Never change publishing rules or combine different trials."""
+    from math import isfinite
+    from statistics import mean
+    rows={}
+    for x in db.get('shadow',[]):
+        if (x.get('lab')!='Alternatif puan' or x.get('validation')!=1 or not x.get('shadow')
+                or x.get('paired') or x.get('result') not in ('TP','SL','Süre doldu')
+                or not x['start']<=x.get('closed',0)<=now or x.get('net_r') is None
+                or not isfinite(x['net_r'])):continue
+        rows.setdefault((x['symbol'],x['tf'],x['bar']),x['net_r'])
+    days=sum(1 for date,r in db.get('daily_reports',{}).items()
+             if r.get('validation_scan') and date<=str(day(now)))
+    gains=sum(v for v in rows.values() if v>0)
+    losses=-sum(v for v in rows.values() if v<0)
+    factor=gains/losses if losses else None
+    avg=mean(rows.values()) if rows else None
+    year=db.get('year_review') or {}
+    def passed(section):
+        sample=year.get(section,{}).get('challenger',{})
+        return (sample.get('priced',0)>0 and (sample.get('mean_r') or 0)>0
+                and (sample.get('profit_factor') or 0)>=1.30)
+    checks={'12 aylık test':year.get('end',0)-year.get('start',0)>=365*86400 and passed('year'),
+            'Ayrılmış son dönem':passed('holdout'),'500 sanal sonuç':len(rows)>=500,
+            '30 izleme günü':days>=30,'Pozitif net ortalama':bool(avg and avg>0),
+            'Kâr faktörü ≥ 1,30':factor is not None and factor>=1.30}
+    return dict(days=days,priced=len(rows),mean_r=round(avg,5) if rows else None,
+                factor=round(factor,4) if factor is not None else None,checks=checks,review=all(checks.values()))
+
 def summarize(db,now,by_group):
     today=str(day(now))
     reports=db['daily_reports']
@@ -41,6 +71,9 @@ def summarize(db,now,by_group):
     trials=[x for x in db.get('shadow',[]) if x.get('lab')=='Alternatif puan' and x.get('closed')]
     target['alternative']=evaluation.metrics(trials)
     target['live_days']=sum(bool(x.get('manager')) for x in reports.values())
+    target['validation_scan']=bool(target.get('validation_scan') or
+        (health.get('fresh') and health.get('selection',{}).get('checked')))
+    target['validation']=validation(db,db.get('heartbeat',now))
     target['live_totals']=evaluation.metrics(rows)
     return target
 
@@ -48,6 +81,13 @@ def section(db):
     days=db.get('daily_reports',{})
     if not days:return ''
     out=['<h2>Özel günlük değerlendirme</h2>']
+    validation_state=days[max(days)].get('validation')
+    if validation_state:
+        v=validation_state
+        status='Manuel incelemeye hazır' if v['review'] else 'Deneme sürüyor'
+        out.append(f'<h3>{status}</h3><p>Bağımsız alternatif model · {v["priced"]}/500 fiyatlanmış sonuç · {v["days"]}/30 izleme günü</p>')
+        out.append('<p>Karşılanmayan koşullar · '+html.escape(', '.join(k for k,val in v['checks'].items() if not val) or 'Yok')+'</p>')
+        out.append('<p>Geçmiş test ve diğer sanal stratejiler bu sayaca dahil edilmez. Otomatik geçiş kapalıdır.</p>')
     year=db.get('year_review')
     if year:
         out.append('<p>29 Aralık 2025 – 28 Aralık 2026 UTC · Saatlik teknik karşılaştırma · 62 ürün. Güncel haberler, hesap koşulları, tüm zaman dilimleri ve günlük kotalar yeniden oluşturulmadı. Belirsiz kayıtlar getiri hesabı dışında.</p>')

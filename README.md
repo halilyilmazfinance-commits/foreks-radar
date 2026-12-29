@@ -124,3 +124,13 @@ Bir görev 10 dakika arayla en fazla 15 tur çalışır. GitHub zamanlaması, ye
 Geri çekilme ve momentum kontrolü kısa vadede M5, orta vadede H1, uzun vadede H4, üç ayda D1 ve altı ayda W1 kullanır. Dönüşümlü ürünlerde vade sırası iki taramada bir ilerler. H1 arşivi yetersizse önceki ay denenir. Günlük dakika geçmişi eksik günlerde alınabilirse tam saatler zaman damgasıyla birleştirilir.
 
 Son fiyat farkı 0,1 ATR'yi aşarsa en fazla 0,4 ATR içinde, aynı kapanmış mum ve aynı kırılım yönüyle giriş, hedef, stop, maliyet ve puan yeniden hesaplanır. 70 altına düşen, süresi geçen veya seviyeleri aşılmış aday yayımlanmaz. Metal arşivinde ek olarak tam spot sembolü ve güncel fiyat uyumu aranır. Veri gelmezse vadeli kontratla ikame edilmez.
+
+### Son sürüm ve özel izleme
+
+Günlük yayın üst sınırı 20, asgari puan 70. Dağılım altın 3, gümüş 2, WTI 1, major pariteler 3, Nasdaq ve DAX birer, Nasdaq ilk 30 hisseleri 2, BIST 100 hisseleri 4, ilk 25 kripto 1 ve diğer ürünler 2. Kontenjanlar aktarılmaz. Referans lot ve fiyat adımı üzerinden brüt hedef ve stop tutarları yaklaşık ±500 USD olarak hesaplanır. Kurum sözleşmesi, maliyet ve gerçekleşme fiyatı farklı olabilir.
+
+Önceki turda 20 farklı puanlanmış ürün yoksa sonraki tarama geniş tutulur. Genel tarama için nominal aralık 5 dakika, öncelikli tur için 150 saniyedir. Görev süresi ve GitHub zamanlama gecikmesi aralığı uzatabilir. Son fiyat ve grafik üretimi sonrasında süre kontrolleri yenilenir.
+
+Alternatif puan, EMA devam ve diğer denemeler ayrı izlenir. Alternatif modelin sanal sonuçları yalnız kendi günlük limitleriyle toplanır. Yayında 20 farklı aday şartı sürer. Ayrı sanal örneklem bu yayın şartına bağlı olmadığından canlı portföyü bire bir temsil etmez. Şifreli raporda aynı ürün, grafik ve mum bir kez sayılır. Açık, belirsiz, eşlenmiş ve eski deney kayıtları 500 sonuca dahil edilmez. En az 30 etkin izleme günü, maliyet sonrası pozitif ortalama ve en az 1,30 kâr faktörü aranır. Yıllık test ve ayrılmış son dönem ayrıca değerlendirilir. Sonuçlar yeterli olsa dahi otomatik model geçişi yoktur.
+
+Güncel şifreli kayıtla yerel özel panel için radar.env ayarları bulunan proje dizininde python oversight.py çalıştırılır. Konsoldaki geçici adres sadece yerel makinede açılır.

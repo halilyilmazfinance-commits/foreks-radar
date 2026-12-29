@@ -85,3 +85,32 @@ class Review(unittest.TestCase):
         with patch.object(radar,'telegram') as send:
             radar.send({'shadow':True,'lab':'Alternatif puan'},'demo',b'image')
             send.assert_not_called()
+
+    def test_independent_shadow_quota(self):
+        a=dict(shadow=True,lab='Alternatif puan',validation=1)
+        self.assertEqual(ev.challenger_rows([a,dict(a,lab='EMA devam'),dict(a,paired=True),
+                           dict(a,shadow=False),dict(a,validation=0)]),[a])
+
+    def test_validation_no_double_count_or_leak(self):
+        t=1798541000
+        a=dict(symbol='DAX',tf='H1',bar=1,start=t-100,closed=t,net_r=1,
+               shadow=True,lab='Alternatif puan',validation=1,result='TP')
+        db=dict(shadow=[a,a,dict(a,bar=2,closed=t+1),dict(a,bar=3,result='Belirsiz'),
+            dict(a,bar=4,paired=True),dict(a,bar=5,lab='EMA devam')])
+        v=oversight.validation(db,t)
+        self.assertEqual(v['priced'],1)
+        self.assertIsNone(v['factor'])
+        self.assertFalse(v['review'])
+
+    def test_acceptance_requires_holdout(self):
+        t=1798541000
+        a=dict(symbol='DAX',tf='H1',start=t-100,closed=t,shadow=True,lab='Alternatif puan',validation=1)
+        data=[dict(a,bar=i,net_r=1 if i%3 else -1,result='TP' if i%3 else 'SL') for i in range(500)]
+        good=dict(challenger=dict(priced=200,mean_r=.1,profit_factor=1.4))
+        db=dict(shadow=data,year_review=dict(start=t-365*86400,end=t,year=good),
+                daily_reports={str(strategy.day(t-i*86400)):dict(validation_scan=True) for i in range(30)})
+        self.assertFalse(oversight.validation(db,t)['review'])
+        db['year_review']['holdout']=good
+        self.assertTrue(oversight.validation(db,t)['review'])
+        data.pop()
+        self.assertFalse(oversight.validation(db,t)['review'])

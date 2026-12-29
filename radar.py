@@ -123,11 +123,11 @@ def refresh_entry(r,bars,q,rates,records,now,state=None):
     for key in ('axes','event','source_url','macro','official','lab'):
         if key in r:new[key]=r[key]
     new['entry_mode']=v6.align(new)
+    n=v5.score(new,r['sign'] if r.get('event') else 0,r['drivers'],r['risk_penalty'],True)
     if 'comparison' in r:
         new['comparison']=evaluation.evaluate(new,bars,r['comparison']['ranges'],records)
         if new['comparison']['blocked']:return 'yeni_risk'
     if new['entry_mode']=='Geri çekilme bekle':return 'yeni_trend_ters'
-    n=v5.score(new,r['sign'] if r.get('event') else 0,r['drivers'],r['risk_penalty'],True)
     if n<selection.FLOOR:return 'yeni_puan_düşük'
     if not selection.allowed_model(new):return 'yeni_teyit_yok'
     new['confidence']=v6.confidence(new,records)
@@ -315,6 +315,8 @@ def run():
     core=core+['NASDAQ','DAX']+US+TR_STOCK
     lists=allocation.refresh(db,now) if live else dict(BIST100=TR_STOCK,Nasdaq30=US,Crypto25=[])
     wide=not live or cycle%2==0 or started-db.get('wide_scan',0)>=300
+    # When the previous pool was thin, include the entire open universe again.
+    if db.get('health',{}).get('selection',{}).get('shortage'):wide=True
     if wide:db['wide_scan']=started
     deep=set(allocation.rotate(core,lists,cycle//2))
     order=allocation.rotate(core,lists,cycle,wide)
@@ -352,7 +354,10 @@ def run():
         if crypto_job:crypto_job.result()
     history={s:b for s in metalfeed.METALS if (b:=metalfeed.closed(db,s,'M1',time.time()))
              and not any(r['symbol']==s and not r.get('result') and r.get('cursor',0)<b[0][0] for r in records+shadow)}
-    lab=[r for r in shadow if not r.get('paired') and r.get('lab')!='ATR karşılaştırması']
+    # Independent simulations must never consume one another's cooldown or quota.
+    challenger=evaluation.challenger_rows(shadow)
+    trends=[r for r in shadow if r.get('lab')=='EMA devam']
+    lab=[r for r in shadow if not r.get('paired') and r.get('lab') not in ('ATR karşılaştırması','Alternatif puan','EMA devam')]
     for r in sorted(records+shadow,key=lambda r:r.get('cursor',0)):
         try:follow(r,now,quotes,history)
         except (KeyError,ValueError,OSError,IndexError,TypeError) as e:
@@ -496,8 +501,8 @@ def run():
                 if alt['blocked']:
                     for why in alt['blocked']:reject(s,term,why)
                     continue
-                if alt['score']>=selection.FLOOR and selection.allowed_model(r) and not duplicate(lab):
-                    alternate.append((alt['score'],r))
+                if alt['score']>=selection.FLOOR and selection.allowed_model(r) and not duplicate(challenger):
+                    alternate.append((alt['score'],dict(r,flags=r['flags'].copy()),bars))
             if n<selection.FLOOR:reject(s,term,'puan_70_altı');continue
             r['official']=context_v5.select(s,official)
             for name,value in r['official'].items():
@@ -534,22 +539,34 @@ def run():
         for item in sorted(continuation,key=lambda x:-x['score']):
             if item['score']<70:break
             if not sessions.ready(item['symbol'],valid[item['symbol']],time.time()):continue
-            if not allowed(lab,item['symbol'],item['term'],now):continue
-            if any(x.get('bar')==item['bar'] and x['symbol']==item['symbol'] for x in lab):continue
+            if not allowed(trends,item['symbol'],item['term'],now):continue
+            if any(x.get('bar')==item['bar'] and x['symbol']==item['symbol'] for x in trends):continue
             shadow.append(item)
             break
     print('Seçim havuzu',shortlist,flush=True)
     if not selection.ready(real):
         reject('*','-','20_plan_yok')
         ranked.clear()
-    for score,x in sorted(alternate,key=lambda t:-t[0]):
-        if not allowed(lab,x['symbol'],x['term'],now) or not quality.portfolio(lab,x['symbol'],x['sign'],now):continue
+    for score,x,bars_for_trial in sorted(alternate,key=lambda t:-t[0]):
+        if not live:break
+        if not allowed(challenger,x['symbol'],x['term'],now) or not quality.portfolio(challenger,x['symbol'],x['sign'],now,valid):continue
+        if not allocation.available(challenger,x['symbol'],now,lists):continue
         if not sessions.ready(x['symbol'],valid.get(x['symbol']),time.time()):continue
         fresh=fetch(x['symbol'])
         at=time.time()
         if not sessions.ready(x['symbol'],fresh,at) or fresh[0]<x['quote'] or abs(fresh[1]-x['entry'])>.1*x['atr']:continue
         if at-x['bar']>=market.SECONDS[x['tf']]*2 or events.blocked(calendar,at):continue
-        shadow.append(dict(x,lab='Alternatif puan',shadow=True,score=score,grade=v5.grade(score),original_score=x['score'],
+        if not market.sane(x['symbol'],fresh[1],daily) or not verify_plan(x):continue
+        if not min(x['sl'],x['tp'])<fresh[1]<max(x['sl'],x['tp']):continue
+        latest_cost=context.friction(db,x['symbol'],fresh,quality.friction(x['symbol'],fresh[1]))/abs(x['entry']-x['sl'])
+        if not 0<=latest_cost<=.18:continue
+        x['cost_r']=max(x['cost_r'],latest_cost)
+        x['comparison']=evaluation.evaluate(x,bars_for_trial,x['comparison']['ranges'],records)
+        score=x['comparison']['score']
+        if score<selection.FLOOR or x['comparison']['blocked']:continue
+        cur=market.conversion_symbol(x['symbol'])
+        if cur and not sessions.ready(cur,valid.get(cur),at):continue
+        shadow.append(dict(x,lab='Alternatif puan',validation=1,category=allocation.category(x['symbol']),shadow=True,score=score,grade=v5.grade(score),original_score=x['score'],
                            start=at,cursor=at,end=deadline(x['term'],at)))
         break
     print('Puan dağılımı',counts,'Takvim',len(macros))
@@ -603,6 +620,9 @@ def run():
                 r['start']=r['cursor']=check
                 r['end']=deadline(r['term'],check)
                 if r.get('version')==6:
+                    if check-r['bar']>=2*market.SECONDS[r['tf']] or check-r['quote']>300:
+                        reject(r['symbol'],r['term'],'görsel_sonrası_süre')
+                        continue
                     if sum(sessions.ready(a['symbol'],valid.get(a['symbol']),check) and check-a['bar']<2*market.SECONDS[a['tf']] for a in real)<20 and live:
                         reject(r['symbol'],r['term'],'aday_süresi_doldu')
                         continue
@@ -658,7 +678,7 @@ def run():
     reports=db.setdefault('daily_reports',{})
     if today not in reports:db['_daily_backup']=True
     prev=reports.get(today,{})
-    reports[today]=dict(db['health'],scans=prev.get('scans',0)+1,
+    reports[today]=dict(db['health'],validation_scan=prev.get('validation_scan',False),scans=prev.get('scans',0)+1,
         total_plans=prev.get('total_plans',0)+len(real),
         total_eligible=prev.get('total_eligible',0)+shortlist['eligible'],
         full_pools=prev.get('full_pools',0)+int(selection.ready(real)),
