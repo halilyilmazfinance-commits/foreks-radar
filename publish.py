@@ -5,7 +5,7 @@ WARNING='Yatırım tavsiyesi değildir.'
 def caption(r):
     def price(k):
         return f"{r[k]:.{r['digits']}f}"
-    if r.get('version')==5:
+    if r.get('version') in (5,6):
         side='BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'
         drivers=' · '.join(k+(' destekliyor' if d==r['sign'] else ' ters yönde') for k,d in r['drivers'].items())
         context=r.get('event') or drivers or 'Yön teyidi yok'
@@ -15,6 +15,13 @@ def caption(r):
               f"{r['regime']} · EMA 20/50 uyumlu, ADX {r['adx']:.1f}, RSI {r['rsi']:.1f}\n"
               f"Destek {price('support')} · Direnç {price('resistance')} · Likidite bölgeleri grafikte\n"
               f"Temel görünüm · {context}\n{r['ref']} · 1 örnek lot ×{r['unit']} · Teorik brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n")
+        if r.get('version')==6:
+            from v6 import fmt
+            body=f"◆ V6  •  {r['entry_mode']}\n"+body+fmt(r)+'\n'
+            if r.get('confidence') is not None:body+=f"Geçmiş uyum endeksi {r['confidence']}/100\n"
+            if r.get('macro'):
+                m=r['macro']
+                body+='★'*m['stars']+' '+m['name'][:48]+'\n'
         footer='Puan olasılık değildir. Masraflar hariç. Yalnız TP paylaşılır. '+WARNING
         news=r.get('news','')
         return body+(news+'\n' if len((body+news+footer).encode('utf-16-le'))<2030 else '')+footer

@@ -33,7 +33,10 @@ def draw(r,bars,demo=False):
     tf=r.get('tf',TERMS[r['term']][0])
     fmt=lambda t,pattern:datetime.fromtimestamp(t,TR).strftime(pattern)
     scale='%m/%Y' if tf in ('W1','MN1') else '%d.%m.%y' if tf=='D1' else '%d.%m  %H:%M'
-    label(52,48,'KRNCISLM    /    TEKNİK ANALİZ',26,GOLD,True)
+    if r.get('version')==6:
+        from v6 import fmt as axes_label
+        label(52,48,'V6   /   '+r['entry_mode']+'    •    '+axes_label(r),23,GOLD,True,width=740)
+    else:label(52,48,'KRNCISLM    /    TEKNİK ANALİZ',26,GOLD,True)
     label(1450,48,('ÖRNEK VERİ' if demo else r.get('ref','Referans'))+'    •    '+fmt(r['start'],'%d.%m.%Y   %H:%M')+' TSİ',24,LIGHT,anchor='rm')
     label(50,127,r['symbol'],64,WHITE,True,width=390)
     pen.rounded_rectangle((472,86,735,165),16,'#113b37' if d==1 else '#422637')
@@ -64,7 +67,7 @@ def draw(r,bars,demo=False):
     for i in range(0,64,12):
         line(x(i),288,x(i),985,GRID,1)
         label(max(x(i),137),1017,fmt(bs[i][0],scale),19,LIGHT,anchor='mm')
-    if r.get('version')==5:
+    if r.get('version') in (5,6):
         for band,col in [('supply','#442939'),('demand','#113b3b')]:
             low,high=r[band]
             pen.rectangle((x(43),y(min(top,high)),x(63)+6,y(max(bot,low))),fill=col)
@@ -119,7 +122,7 @@ def draw(r,bars,demo=False):
         pen.rounded_rectangle((left,1075,left+460,1212),16,PANEL)
         label(left+25,1112,title,23,col,True)
         label(left+25,1170,num(r[key]),43,col,True,width=414)
-    if r.get('version')==5:
+    if r.get('version') in (5,6):
         label(50,1256,f"{r['grade']}  {r['score']}/100   •   {r['regime']}   •   Risk/getiri  1/{r['rr']:.2f}   •   ADX  {r['adx']:.1f}",32,GOLD,True,width=1390)
         label(50,1311,'Likidite bölgeleri   /   Talep  '+' – '.join(map(num,r['demand']))+'     Arz  '+' – '.join(map(num,r['supply'])),25,WHITE,True,width=1390)
         context=r.get('event') or ' · '.join(k+(' uyumlu' if v==d else ' ters') for k,v in r['drivers'].items()) or 'Yön teyidi yok'

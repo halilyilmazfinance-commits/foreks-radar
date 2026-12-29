@@ -65,3 +65,28 @@ Mevcut 10 ürünün Yahoo M15 geçmişini prices dizinine almak için python rep
 | Son dönem V4 ve 80+ |11|5|6|0|0|−1,803|4,580|
 
 R başlangıç riskine göre ölçülür. Belirsiz sonuçlar net getiriden çıkarılır. Son örneklem küçüktür ve kârlılık doğrulanmamıştır.
+
+## V6 • 29 Aralık 2026
+
+V6 önceki sürüm notlarının aşağıdaki bölümlerini günceller.
+
+- İlk sinyal dakikası dahil eksik M1 aralığı varsa Yahoo ikinci uç noktasından tamamlama denenir. Kayıp aralık sürüyorsa sonuç belirsizdir. Takvimle doğrulanmış kapanıştan sonraki ilk dakika istisnadır. V6 spot sonuçlarında örnek fiyat yerine Dukascopy BID dakika geçmişi beklenir. Akış erişilemezse TP ilan edilmez. Mevcut hedef mesafesi korunur. Risk/getiri puanı tahmini maliyet sonrası orana göre hesaplanır.
+- Aynı anda girilen 1,2R, 1,5R, 2R ve 2,5R hedefleri sessiz çalışır. Her karşılaştırmanın kapanış ve bekleme süresi bağımsızdır. Eşleşmiş deneyler canlı veya sessiz aday kotasını tüketmez. Geri çekilme, tekrar test, likidite dönüşü ve momentum takibi örneklenmiş fiyatla bir saate kadar sürer. M5 ters yöndeyse uygun anlık girişler izlemeye alınabilir.
+- MN1, W1, D1, H4, H1, M15 ve M5 eğilimi tamamlanan verilerde EMA 20/50 ile hesaplanır. Ürünün vadesine uygun beş periyoda üçer puan verilir. Eksik zaman dilimi çizgiyle gösterilir. H4 saatlik veriden oluşturulur. Hacim ve kaynak kapsaması ürün bazında farklıdır. Altın ve gümüş için aylık H1 arşivi, günlük M1 ve yerel gözlemler denenir. Erişim veya doğrulama başarısız olursa fiyat uydurulmaz.
+- Forex Factory haftalık takvimi ve erişilebildiğinde BLS serileri kullanılır. Önem 1–3 yıldızdır. İlgili yüksek etkili açıklamaların 30 dakika öncesi ve sonrasında beklenir. ABD tarım dışı istihdam, işsizlik ve aylık TÜFE için gerçekleşen, önceki, revizyon ve tahmin farkı uygun sayısal eşleşmelerde kaydedilir. Diğer serilerde sağlayıcının doldurduğu alanlar kullanılır. Eksik veri yön puanı kazandırmaz.
+- Geçmiş uyum endeksi, en az 100 fiyatlanmış V6 yayını ve en az 20 örnekli dört benzer grup gerektirir. Maliyetli ortalama R, grup büyüklüğüne göre sıfıra doğru ağırlıklandırılır. Endeks olasılık değildir ve otomatik canlı değişiklik yapmaz. SL sonrası bir saatlik geri dönüş, kırılım gerisine dönüş, ters hareket ve vade içinde sonradan hedefe temas gözlenebildiği ölçüde kaydedilir.
+- Özel panel için güncel radar.enc ve yerel radar.env bulunan güvenilir bir makinede python panel6.py çalıştırılır. Kişisel dizinde Islem_Radari_V6.html oluşur. HTML anlık kopyadır. Ortak depoya koymayın. Ayrıntılı sonuçlar GitHub iş özeti yerine şifreli kayıtta tutulur. Geçmiş sürümlerdeki iş özetleri geriye dönük değişmez.
+
+### Düzeltilmiş tarihsel karşılaştırma
+
+python replay_v5.py prices önceki bölümdeki V5 seçim hatasını giderir. V5 kırılım ve 80 puan eşiği sessiz gruptan bağımsız değerlendirilir. Aşağıdaki sonuçlar aynı 10 ürünün 20 Ekim–28 Aralık 2026 M15 verisi ve 1 Aralık ayrımıyla hesaplandı. Bunlar hedef deneyi olup canlı V6, gerçek çoklu zaman dilimi, haber veya portföy tekrarı değildir. 1R başlangıç riskidir.
+
+| Hedef | İlk dönem net R | Son dönem TP / SL / belirsiz | Son net R | Son azami düşüş R |
+|---|---:|---:|---:|---:|
+| 1R | 6,602 | 6 / 8 / 2 | −3,067 | 5,670 |
+| 1,2R | 9,012 | 4 / 8 / 4 | −4,152 | 5,350 |
+| 1,5R | 8,645 | 3 / 8 / 5 | −4,417 | 6,135 |
+| 2R | 8,786 | 3 / 8 / 5 | −2,917 | 5,635 |
+| 2,5R | 12,772 | 3 / 8 / 5 | −1,417 | 5,371 |
+
+Uzak hedeflerde daha fazla gözlem belirsiz kaldı. Bu örneklemle daha yüksek bir hedefe otomatik geçiş yapılmadı.

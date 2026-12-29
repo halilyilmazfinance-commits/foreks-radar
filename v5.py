@@ -118,12 +118,12 @@ def score(r,view,signals,risk,opened):
     aligned=sum(x==r['sign'] for x in signals.values())
     opposed=len(signals)-aligned
     points=dict(trend=5*f['EMA']+3*f['slope']+4*f['Supertrend']+3*f['ADX'],
-        mtf=9*f['MTF']+6*f['coarseSlope'],
+        mtf=r.get('aligned',9*f['MTF']+6*f['coarseSlope']),
         zone=4*f['zone']+3*(f['BOS'] or f['CHoCH'] or f['Fibonacci'])+3*r.get('room',False),
         liquidity=5*(f['sweep'] or f['BOS'])+3*(f['OB'] or f['FVG'])+2*(f['pin'] or f['engulf'] or r['body']>.5),
         momentum=4*f['DI']+3*(r['body']>.35)+3*(f['RSIdiv'] or 53<=50+r['sign']*(r['rsi']-50)<=75),
         news=max(0,min(15,(10 if view==r['sign'] else 0)+min(8,4*aligned)-4*opposed)),
-        rr=10 if rr>=1.5 else 8 if rr>=1.2 else 6 if rr>=.98 else 2,
+        rr=(max(0,min(10,round(10*(rr-r['cost_r'])/(1+r['cost_r'])))) if r.get('version')==6 else (10 if rr>=1.5 else 8 if rr>=1.2 else 6 if rr>=.98 else 2)),
         volume=3*int(bool(f['volume']))+2*int(bool(f['VWAP'])),volatility=5*int(f['ATR']),session=5*int(opened))
     n=max(0,sum(points.values())-risk)
     r.update(points=points,score=n,grade=grade(n),risk_penalty=risk,drivers=signals,rr=round(rr,2),

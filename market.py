@@ -5,7 +5,7 @@ from strategy import US,TR_STOCK,TERMS
 SPOT={'XAUUSD':'XAU','XAGUSD':'XAG','XPDUSD':'XPD','XPTUSD':'XPT'}
 TICKERS={'WTI':'CL=F','BRENT':'BZ=F','NATGAS':'NG=F','NASDAQ':'^NDX','DAX':'^GDAXI',
          'COCOA':'CC=F','COFFEE':'KC=F','COPPER':'HG=F','SP500':'^GSPC'}
-FRAMES={'H1':('1h','1mo'),'M30':('30m','1mo'),'M15':('15m','1mo'),'H4':('1h','3mo'),'D1':('1d','1y'),
+FRAMES={'M5':('5m','5d'),'H1':('1h','1mo'),'M30':('30m','1mo'),'M15':('15m','1mo'),'H4':('1h','3mo'),'D1':('1d','1y'),
         'W1':('1wk','5y'),'MN1':('1mo','10y'),'M1':('1m','5d')}
 
 def read(url):
@@ -108,7 +108,7 @@ def contract(s,price,rates):
     fx=1 if currency=='USD' else rates['GBPUSD'] if currency=='GBP' else 1/rates['USD'+currency]
     return 100000,3 if currency=='JPY' else 5,fx
 
-SECONDS={'M15':900,'M30':1800,'H1':3600,'H4':14400,'D1':86400,'W1':604800,'MN1':2678400}
+SECONDS={'M5':300,'M15':900,'M30':1800,'H1':3600,'H4':14400,'D1':86400,'W1':604800,'MN1':2678400}
 
 def frame(s,term):
     if term=='Kısa':

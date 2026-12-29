@@ -85,6 +85,8 @@ def warm(db,now):
             counts={}
             for t,*_ in rows:counts[t//3600]=counts.get(t//3600,0)+1
             hist=db['hourly'][s]
+            mins=db.setdefault('spot_m1',{}).setdefault(s,[])
+            mins[:]=sorted({b[0]:b for b in mins+rows}.values())[-16000:]
             hist.extend(b for b in market.aggregate(rows,3600) if counts[b[0]//3600]>=45)
             hist.sort(key=lambda x:x[0])
             db.setdefault('backfill',{})[s]='Dukascopy BID'

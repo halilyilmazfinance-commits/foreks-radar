@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
     def test_silent(self):
         for high,low,expected in [(105,94,'Belirsiz'),(103,94,'SL'),(103,99,'Süre doldu')]:
             r=dict(symbol='WTI',cursor=5,start=5,end=500,tp=105,sl=95,sign=1)
-            with patch.object(radar,'send') as post,patch.object(radar.market,'yahoo',return_value=(0,0,[[t,100,high,low,100,0] for t in range(60,480,60)])):
+            with patch.object(radar,'send') as post,patch.object(radar.market,'yahoo',return_value=(0,0,[[0,100,100,100,100,0]]+[[t,100,high,low,100,0] for t in range(60,480,60)])):
                 radar.follow(r,510,{})
                 post.assert_not_called()
                 self.assertEqual(r['result'],expected)
