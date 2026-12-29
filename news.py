@@ -32,9 +32,14 @@ def fetch(item):
     import feedparser,httpx
     name,url=item
     try:
-        res=httpx.get(url,timeout=7,follow_redirects=True)
-        res.raise_for_status()
-        data=feedparser.parse(res.content[:2500000])
+        try:
+            res=httpx.get(url,timeout=6,follow_redirects=True)
+            res.raise_for_status()
+            content=res.content[:2500000]
+        except (ImportError,httpx.ConnectError,httpx.ConnectTimeout):
+            import urllib.request
+            with urllib.request.urlopen(url,timeout=5) as response:content=response.read(2500000)
+        data=feedparser.parse(content)
         out=[]
         for e in data.entries[:80]:
             date=e.get('published_parsed') or e.get('updated_parsed')

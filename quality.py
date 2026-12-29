@@ -53,9 +53,12 @@ def bucket(s):
     if s in TR_STOCK:return 'bist'
     return s
 
-def portfolio(records,s,d,now):
+def portfolio(records,s,d,now,quotes=None):
     active=[r for r in records if not r.get('result')]
-    if any(bucket(r['symbol'])==bucket(s) and r['sign']==d for r in active):return False
+    if any(bucket(r['symbol'])==bucket(s) and r['sign']==d for r in active):
+        if not quotes or s not in US+TR_STOCK:return False
+        from evaluation import duplicate_exposure
+        if duplicate_exposure(records,s,d,quotes):return False
     def usd(k,sign):
         return sign if k.startswith('USD') else -sign if k.endswith('USD') else 0
     exposure=usd(s,d)

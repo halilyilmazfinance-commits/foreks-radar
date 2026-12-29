@@ -41,7 +41,9 @@ def allowed(records, symbol, term, now):
         return False
     if any(now-r['start'] < 1200 for r in records):
         return False
-    if any(r['symbol']==symbol and (not r.get('result') or now-r['start'] < 7200)
+    # A completed take profit can re-arm after one hour, never while still open.
+    if any(r['symbol']==symbol and (not r.get('result') or now-r['start'] < (3600 if r.get('result')=='TP' else 7200)
+           or now-r.get('closed',r['start'])<1200)
            for r in records):
         return False
     return sum(r['symbol']==symbol for r in today) < (4 if symbol in CORE else 2)

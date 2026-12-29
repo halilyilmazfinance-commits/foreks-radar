@@ -36,7 +36,10 @@ def trends(s,quotes,db,now):
                     bars=db.get('hourly',{}).get(s,[])
                     bars=market.calendar_bars(bars,tf) if tf in ('MN1','W1') else market.aggregate(bars,market.SECONDS[tf])
             elif tf=='M15':bars=quotes[s][2]
-            else:bars=market.yahoo(s,tf)[2]
+            else:
+                token=market.budget.set(time.monotonic()+5)
+                try:bars=market.chart_rows(s,tf)
+                finally:market.budget.reset(token)
             return direction(bars,tf,now)
         except (OSError,ValueError,IndexError,KeyError,TypeError):return None
     with ThreadPoolExecutor(4) as pool:return dict(zip(FRAMES,pool.map(get,FRAMES)))

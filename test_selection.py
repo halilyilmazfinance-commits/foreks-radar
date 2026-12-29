@@ -69,7 +69,9 @@ class Pool(unittest.TestCase):
                 post=st.enter_context(patch.object(radar,'send'))
                 st.enter_context(patch('builtins.print'))
                 radar.run()
-                self.assertEqual(post.call_count,int(size==5),db['health'])
+                self.assertEqual(post.call_count,0,db["health"])
+                self.assertEqual(db["health"]["selection"]["unique"],size)
+                self.assertEqual(db["health"]["rejections"]["20_plan_yok"],1)
                 self.assertEqual(db['health']['selection']['plans'],size*5)
 
     def test_private_report(self):

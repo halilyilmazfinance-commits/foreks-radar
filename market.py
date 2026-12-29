@@ -1,6 +1,8 @@
 """Indicative quotes for research. No broker connections."""
 from datetime import datetime
 from math import floor,log10
+from contextvars import ContextVar
+budget=ContextVar('data_deadline',default=None)
 import time,urllib.parse,urllib.request,json
 from strategy import US,TR_STOCK,TERMS
 SPOT={'XAUUSD':'XAU','XAGUSD':'XAG','XPDUSD':'XPD','XPTUSD':'XPT'}
@@ -11,13 +13,23 @@ FRAMES={'H1_6M':('1h','6mo'),'H1_1Y':('1h','1y'),'M5':('5m','5d'),'H1':('1h','1m
 
 def read(url):
     req=urllib.request.Request(url,headers={'User-Agent':'ForeksRadar/1.0'})
-    with urllib.request.urlopen(req,timeout=9) as response:
+    until=budget.get()
+    remaining=until-time.monotonic() if until is not None else 9
+    if remaining<.1:raise TimeoutError('source deadline')
+    with urllib.request.urlopen(req,timeout=min(9,remaining)) as response:
         return json.load(response)
 
 def source(s):
     if s in US or s.endswith('-USD'):return s
     if s in TR_STOCK:return s+'.IS'
     return TICKERS.get(s,s+'=X')
+
+# Reuse chart responses within a scan only. Live quotes are always pulled again.
+charts={}
+def chart_rows(s,tf):
+    key=(s,tf)
+    if key not in charts:charts[key]=yahoo(s,tf)[2]
+    return charts[key]
 
 def yahoo(s,tf):
     # Two endpoints of the same provider, not independent confirmations.
@@ -143,7 +155,7 @@ def closed_bars(s,tf,now,quotes,history=None):
         bars=(history or {}).get(s,bars)
         bars=calendar_bars(bars,tf) if tf in ('W1','MN1') else aggregate(bars,seconds)
     elif tf!='M15':
-        _,_,bars=yahoo(s,tf)
+        bars=chart_rows(s,tf)
     if tf=='MN1':
         from datetime import timezone
         dt=datetime.fromtimestamp(now,timezone.utc)

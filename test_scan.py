@@ -73,6 +73,8 @@ class Horizon(unittest.TestCase):
         import v6
         now=datetime(2026,12,29,10,tzinfo=timezone.utc).timestamp()
         _,rows=sample()
+        # A clean breakout fixture without the earlier pair of swing highs.
+        rows[77][2]+=1.0
         bars=[[now-(len(rows)-i)*3600,*x[1:]] for i,x in enumerate(rows)]
         db=dict(records=[],samples={},hourly={'XAUUSD':bars},providers={})
         def quote(s):

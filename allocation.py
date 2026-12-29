@@ -87,7 +87,7 @@ def refresh(db,now):
     print('Güncel listeler',{k:len(v) for k,v in lists.items()})
     return lists
 
-def rotate(core,lists,cycle):
+def rotate(core,lists,cycle,wide=False):
     def batch(seq,n):
         if not seq:return []
         start=(cycle*n)%len(seq)
@@ -96,5 +96,6 @@ def rotate(core,lists,cycle):
     coins=[s for s in lists['Crypto25'] if re.fullmatch('[A-Z0-9]{2,10}-USD',s)
            and s not in ('USDT-USD','USDC-USD','USDS-USD','DAI-USD','USDE-USD','RLUSD-USD')]
     offset=cycle%len(basic)
-    groups=[basic[offset:]+basic[:offset],batch(lists['BIST100'],16),batch(lists['Nasdaq30'],10),batch(coins,5)]
+    groups=[basic[offset:]+basic[:offset],batch(lists['BIST100'],100 if wide else 16),
+            batch(lists['Nasdaq30'],30 if wide else 10),batch(coins,25 if wide else 5)]
     return ['NASDAQ','DAX']+[s for row in zip_longest(*groups) for s in row if s]

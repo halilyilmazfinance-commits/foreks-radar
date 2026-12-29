@@ -57,6 +57,8 @@ def refresh(db,now):
 
 def context(s,rows,now,quotes):
     cur={'USD'} if s in US or s in ('NASDAQ','SP500','WTI','BRENT') else {'TRY'} if s in TR_STOCK else {s[:3],s[3:]}
+    if s=='DAX':cur={'EUR'}
+    if s.endswith('-USD'):cur={'USD'}
     related=[r for r in rows if r['ccy'] in cur and -1800<=now-r['t']<=10800]
     for row in related:
         if s not in quotes:continue

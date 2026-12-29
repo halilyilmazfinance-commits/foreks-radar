@@ -130,6 +130,11 @@ def drivers(s,quotes,cache,now):
         add('BIST 100','XU100.IS',1)
         add('Sektör',('XBANK' if s in ('AKBNK','GARAN') else 'XULAS' if s=='THYAO' else 'XHOLD' if s in ('SAHOL','KCHOL') else 'XTCRT' if s=='BIMAS' else 'XUSIN')+'.IS',1)
     if s=='WTI':add('Brent','BZ=F',1)
+    if s=='DAX':add('Avrupa hisseleri','^STOXX50E',1)
+    if s=='XAGUSD':add('Bakır','HG=F',1)
+    if s.endswith('-USD') and s!='BTC-USD':add('Bitcoin','BTC-USD',1)
+    if s in ('GBPUSD','AUDUSD','NZDUSD','USDJPY','USDCAD','USDCHF'):
+        add('DXY','DX-Y.NYB',1 if s.startswith('USD') else -1)
     if s=='XAGUSD' and 'XAUUSD' in quotes:
         def series(k):return {x[0]:x[4] for x in quotes[k][2][-18:]}
         a,b=series('XAUUSD'),series('XAGUSD')
