@@ -69,6 +69,7 @@ def daily_minutes(s,start):
     if len(data)>34560:raise ValueError('size')
     out=[]
     for sec,o,c,l,h,v in struct.iter_unpack('>IIIIIf',data):
+        if v==0:continue
         if sec>=86400 or sec%60 or not 0<l<=min(o,c)<=max(o,c)<=h:raise ValueError('bar')
         if v>0:out.append([start+sec,o/1000,h/1000,l/1000,c/1000,0])
     return out
@@ -76,16 +77,17 @@ def daily_minutes(s,start):
 def warm(db,now):
     today=int(now//86400)*86400
     jobs=[]
-    if now-db.get('history_attempt',0)<4*3600:return
+    if now-db.get('history_attempt_v2',0)<4*3600:return
     for s in ('XAUUSD','XAGUSD'):
         hist=db['hourly'].setdefault(s,[])
         if len(hist)>=150 or not db['samples'].get(s):continue
-        days={int(x[0]//86400) for x in hist}
+        from collections import Counter
+        days=Counter(int(x[0]//86400) for x in hist)
         for i in range(1,13):
             start=today-i*86400
-            if datetime.fromtimestamp(start,timezone.utc).weekday()<5 and start//86400 not in days:
+            if datetime.fromtimestamp(start,timezone.utc).weekday()<5 and days[start//86400]<20:
                 jobs.append((s,start))
-    if jobs:db['history_attempt']=now
+    if jobs:db['history_attempt_v2']=now
     def load(job):
         try:return daily_minutes(*job)
         except Exception:return []
@@ -97,8 +99,9 @@ def warm(db,now):
             hist=db['hourly'][s]
             mins=db.setdefault('spot_m1',{}).setdefault(s,[])
             mins[:]=sorted({b[0]:b for b in mins+rows}.values())[-16000:]
-            hist.extend(b for b in market.aggregate(rows,3600) if counts[b[0]//3600]>=45)
-            hist.sort(key=lambda x:x[0])
+            merged={b[0]:b for b in hist}
+            merged.update({b[0]:b for b in market.aggregate(rows,3600) if counts[b[0]//3600]==60})
+            hist[:]=sorted(merged.values())[-30000:]
             db.setdefault('backfill',{})[s]='Dukascopy BID'
     print('H1 geçmişi',{s:len(db['hourly'][s]) for s in ('XAUUSD','XAGUSD')})
 

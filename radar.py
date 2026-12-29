@@ -63,7 +63,11 @@ def candidate(s,term,headline,now,quotes,rates,reject=None):
     if now-bars[-1][0]>period*2.2:return skip('eski_mum')
     if any(x[0]>=y[0] for x,y in zip(bars,bars[1:])):return skip('mum_sırası')
     a=v5.features(bars)
-    if not a:return skip('teknik_koşul')
+    if not a:
+        if bars[-1][2]==bars[-1][3]:return skip('hareketsiz_mum')
+        if any(not all(map(isfinite,x)) or not 0<x[3]<=min(x[1],x[4])<=max(x[1],x[4])<=x[2] or x[5]<0 for x in bars):
+            return skip('bozuk_mum')
+        return skip('teknik_koşul')
     print('Teknik aday',s,term,a['regime'])
     t,p,_=quotes[s]
     unit,digits,fx=market.contract(s,p,rates)
@@ -205,6 +209,11 @@ def check_target():
         raise SystemExit('Telegram yönetici yetkisi doğrulanamadı.') from None
     print('Telegram yönetici erişimi doğrulandı.')
 
+def scan_terms(cycle,core):
+    # A rotating symbol is seen every second scan, so advance its horizon every pair.
+    phase=cycle if core else cycle//2
+    return ['Kısa',('Orta','Uzun','3 ay','6 ay')[phase%4]]
+
 def run():
     if live:
         for attempt in range(4):
@@ -258,6 +267,7 @@ def run():
         v6.backfill(db,now)
         feeds_v5.refresh_minutes(db,now)
     feeds_v5.warm(db,now)
+    print('Metal H1 mum sayıları',{s:len(db['hourly'].get(s,[])) for s in market.SPOT})
     official=context_v5.refresh(db,time.time()) if live else {}
     macros=macro6.refresh(db,time.time()) if live else []
     calendar=events.refresh(db,time.time())
@@ -305,7 +315,7 @@ def run():
         if conflict:reject(s,'-','çelişki');continue
         headline=news.context(s,items,now)
         if headline is None:reject(s,'-','haber_bekleme');continue
-        terms=['Kısa',('Orta','Uzun','3 ay','6 ay')[cycle%4]]
+        terms=scan_terms(cycle,s in core)
         for term in terms:
             if not (allowed(records,s,term,now) or allowed(lab,s,term,now)):reject(s,term,'kota');continue
             try:pair=candidate(s,term,headline,now,quotes,rates,reject)
@@ -327,6 +337,7 @@ def run():
             signals=feeds_v5.drivers(s,quotes,factors,now)
             risk=v5.penalty(s,r['sign'],pool_quotes,records)
             n=v5.score(r,view,signals,risk,sessions.ready(s,quotes[s],time.time()))
+            print('Puan',s,term,n,r['grade'],'kırılım',r['baseline'])
             counts[r['grade']]=counts.get(r['grade'],0)+1
             if n<70:reject(s,term,'puan_70_altı');continue
             r['official']=context_v5.select(s,official)
@@ -338,7 +349,8 @@ def run():
                 r['confidence']=v6.confidence(r,records)
                 opportunities.append(r)
                 if r['entry_mode']=='Geri çekilme bekle':r['baseline']=False
-            if not r['baseline']:reject(s,term,'deneysel_veya_bekle')
+            if r.get('entry_mode')=='Geri çekilme bekle':reject(s,term,'ters_'+r.get('confirm_tf','trend'))
+            elif not r['baseline']:reject(s,term,'deneysel')
             elif not allowed(records,s,term,now):reject(s,term,'yayın_kotası')
             elif not quality.portfolio(records,s,r['sign'],now):reject(s,term,'portföy')
             r['lab']='V6' if r['baseline'] else 'Deneysel'
@@ -456,4 +468,7 @@ if __name__=='__main__':
             print('::warning::Yedek doğrulanamadı')
     if "--backup" in sys.argv and not scan_due(db,time.time()):
         print('Son tarama güncel, yedek tarama gerekmedi.')
+        if '--loop' in sys.argv:
+            seconds=db.get('scan_start',db.get('heartbeat',0))+600-time.time()
+            Path('scan_wait').write_text(str(max(1,min(600,int(seconds)+1))))
     else:run()

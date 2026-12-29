@@ -59,3 +59,53 @@ class Recovery(unittest.TestCase):
         with patch.dict(os.environ,RADAR_TOKEN='test',RADAR_CHAT='123'),patch.object(publish.httpx,'post',side_effect=publish.httpx.ReadTimeout('unknown')) as post:
             with self.assertRaises(publish.httpx.ReadTimeout):publish.telegram('test')
             self.assertEqual(post.call_count,1)
+
+class Horizon(unittest.TestCase):
+    def test_rotating_symbols_cover_every_horizon(self):
+        for first in (0,1):
+            terms=[radar.scan_terms(i,False)[1] for i in range(first,8,2)]
+            self.assertEqual(terms,['Orta','Uzun','3 ay','6 ay'])
+
+    def test_complete_standard_signal(self):
+        from contextlib import ExitStack
+        from test_radar import sample
+        from datetime import datetime,timezone
+        import v6
+        now=datetime(2026,12,29,10,tzinfo=timezone.utc).timestamp()
+        _,rows=sample()
+        bars=[[now-(len(rows)-i)*3600,*x[1:]] for i,x in enumerate(rows)]
+        db=dict(records=[],samples={},hourly={'XAUUSD':bars},providers={})
+        def quote(s):
+            if s=='XAUUSD':
+                db['providers'][s]='fixture'
+                return now,bars[-1][4],[]
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(radar,'live',False,create=True))
+            stack.enter_context(patch.object(radar,'db',db,create=True))
+            stack.enter_context(patch('builtins.print'))
+            for obj,attr,val in [(radar.time,'time',now),(market,'reference',{}),(radar.events,'refresh',{}),
+                                 (feeds_v5,'warm',None),(feeds_v5,'drivers',{'DXY':1,'ABD 10Y':1}),
+                                 (radar.news,'scan',[(now-4000,'example1','gold','https://example.org'),(now-3800,'example2','price','https://example.net')]),
+                                 (v6,'trends',dict.fromkeys(v6.FRAMES,1))]:
+                stack.enter_context(patch.object(obj,attr,return_value=val))
+            stack.enter_context(patch.object(radar,'fetch',side_effect=quote))
+            post=stack.enter_context(patch.object(radar,'send'))
+            radar.run()
+            self.assertEqual(post.call_count,1)
+            self.assertIn('Standart 75/100',post.call_args.args[1])
+            self.assertTrue(post.call_args.args[2].startswith(b'\x89PNG'))
+
+    def test_horizon_filter(self):
+        import v6
+        for term,tf in [('Kısa','M5'),('Orta','H1'),('Uzun','H4'),('3 ay','D1'),('6 ay','W1')]:
+            r=dict(axes=dict.fromkeys(v6.FRAMES,1),term=term,sign=1,body=.5,entry=100,level=99,atr=1,flags={'sweep':False})
+            r['axes']['M5']=-1
+            if term!='Kısa':self.assertEqual(v6.align(r),'Anlık')
+            r['axes'][tf]=-1
+            self.assertEqual(v6.align(r),'Geri çekilme bekle')
+    def test_previous_month(self):
+        import v6
+        db={'hourly':{},'samples':{'XAUUSD':[[1,100,100,100,100,0]]}}
+        with patch.object(v6,'history',side_effect=[[],[[1,100,100,100,100,0]]]):
+            v6.backfill(db,1798541000)
+        self.assertEqual(len(db['hourly']['XAUUSD']),1)

@@ -14,11 +14,18 @@ for (( i=0; i<15; i++ )); do
     fi
     next=$((SECONDS + 600))
     # A failed scan must not prevent the next slot. A pending delivery stays pending.
-    if ! timeout 420 python -u radar.py --live --backup; then
+    rm -f scan_wait
+    if ! timeout 420 python -u radar.py --live --backup --loop; then
         echo "::warning::Tarama tamamlanamadı. Sonraki tur kayıtları yeniden denetleyecek."
         failures=$((failures+1))
         if (( failures >= 3 )); then exit 1; fi
     else
         failures=0
+        if [[ -s scan_wait ]]; then
+            delay=$(cat scan_wait)
+            if [[ "$delay" =~ ^[1-9][0-9]{0,2}$ && "$delay" -le 600 ]]; then
+                next=$((SECONDS+delay))
+            fi
+        fi
     fi
 done

@@ -45,10 +45,12 @@ def align(r):
     r['flags']['coarseSlope']=axes.get('H4')==d
     relevant={'Kısa':('M5','M15','H1','H4','D1'),'Orta':('M15','H1','H4','D1','W1')}.get(r['term'],('H1','H4','D1','W1','MN1'))
     r['aligned']=3*sum(axes.get(k)==d for k in relevant)
+    confirm={'Kısa':'M5','Orta':'H1','Uzun':'H4','3 ay':'D1','6 ay':'W1'}[r['term']]
+    r['confirm_tf']=confirm
     if r['flags']['sweep']:return 'Likidite dönüşü'
-    if r['body']>.9 and axes.get('M5')==d:return 'Momentum'
+    if r['body']>.9 and axes.get(confirm)==d:return 'Momentum'
     if abs(r['entry']-r['level'])<=.2*r['atr']:return 'Kırılım testi'
-    if axes.get('M5')==-d:return 'Geri çekilme bekle'
+    if axes.get(confirm)==-d:return 'Geri çekilme bekle'
     return 'Anlık'
 
 def confidence(r,records):
@@ -163,18 +165,27 @@ def history(s,now):
     out=[]
     for sec,o,c,l,h,v in struct.iter_unpack('>IIIIIf',data):
         t=date.timestamp()+sec
+        if v==0:continue
         if sec%3600 or sec>=31*86400 or not 0<l<=min(o,c)<=max(o,c)<=h:raise ValueError()
         if t+3600<=now and v>0 and sessions.session(s,t):out.append([t,o/1000,h/1000,l/1000,c/1000,0])
     return out
 
 def backfill(db,now):
-    if now-db.get('hour_attempt',0)<3600:return
-    db['hour_attempt']=now
+    if now-db.get('hour_attempt_v2',0)<3600:return
+    db['hour_attempt_v2']=now
     for s in ('XAUUSD','XAGUSD'):
         hist=db['hourly'].setdefault(s,[])
         if len(hist)>=150 or not db['samples'].get(s):continue
-        bars=feeds_v5.attempt(lambda:history(s,now))
-        if not bars or abs(bars[-1][4]/db['samples'][s][-1][4]-1)>.1:continue
+        last=db['samples'][s][-1][4]
+        bars=feeds_v5.attempt(lambda:history(s,now)) or []
+        if bars and abs(bars[-1][4]/last-1)>.1:bars=[]
+        if len(bars)<150:
+            month=datetime.fromtimestamp(now,timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+            prior=feeds_v5.attempt(lambda:history(s,month.timestamp()-1)) or []
+            if prior and abs(prior[-1][4]/last-1)<=.1:bars=prior+bars
+        if not bars:
+            print('H1 arşivi alınamadı',s)
+            continue
         merged={b[0]:b for b in hist}
         merged.update({b[0]:b for b in bars})
         hist[:]=sorted(merged.values())[-30000:]

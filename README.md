@@ -105,3 +105,5 @@ Bir görev 10 dakika arayla en fazla 15 tur çalışır. GitHub zamanlaması, ye
 - Yedek fiyat yolları aynı sağlayıcıdan gelebilir. Yahoo M1, M5 ve H1 sorgularında yalnız güncel piyasa zaman damgası kabul edilir. Metallerde Swissquote, ters kotasyon ve erişilebilirse son kapanmış Dukascopy BID dakikası denenir.
 - Dakika verilerinden yalnız eksiksiz gruplar oluşturulur. Uygun grafik verisi yoksa işlem üretilmez. Haber kapsamı yetersizse diğer üç kaynak grubu denenir.
 - Telegram bağlantısı kurulamamışsa veya hız sınırı açıkça bildirilmişse sınırlı tekrar yapılır. Teslim belirsizse otomatik tekrar yoktur. 70 puan yayın için asgari koşuldur. Risk, haber, tekrar ve deneysel strateji kontrolleri sürer.
+
+Geri çekilme ve momentum kontrolü kısa vadede M5, orta vadede H1, uzun vadede H4, üç ayda D1 ve altı ayda W1 kullanır. Dönüşümlü ürünlerde vade sırası iki taramada bir ilerler. H1 arşivi yetersizse önceki ay denenir. Günlük dakika geçmişi eksik günlerde alınabilirse tam saatler zaman damgasıyla birleştirilir.
