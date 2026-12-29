@@ -20,10 +20,10 @@ def report(db):
             c=m['counts']
             times=[(x['hit']-x['start'])/60 for x in group if x.get('result')=='TP' and 'hit' in x]
             usd=[x['net_r']*abs(x['loss']) for x in group if x.get('net_r') is not None and x.get('loss') is not None]
-            values=[escape(str(label)),m['n'],c.get('TP',0),c.get('SL',0),c.get('Belirsiz',0),num(m['sum_r'] if m['priced'] else None),num(m['max_dd_r'] if m['priced'] else None),num(sum(usd) if usd else None),num(mean(times) if times else None)]
+            values=[escape(str(label)),m['n'],c.get('TP',0),c.get('SL',0),c.get('Belirsiz',0),num(m['sum_r'] if m['priced'] else None),num(m['mean_r']),num(m['max_dd_r'] if m['priced'] else None),num(sum(usd) if usd else None),num(mean(times) if times else None)]
             body+='<tr>'+''.join(f'<td>{v}</td>' for v in values)+'</tr>'
-        if not body:body='<tr><td colspan="9">Henüz kayıt yok</td></tr>'
-        return '<h2>'+title+'</h2><div><table><thead><tr>'+''.join('<th>'+v+'</th>' for v in ['Grup','Kapanan','TP','SL','Belirsiz','Net R','Düşüş R','Model USD','TP dk'])+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+        if not body:body='<tr><td colspan="10">Henüz kayıt yok</td></tr>'
+        return '<h2>'+title+'</h2><div><table><thead><tr>'+''.join('<th>'+v+'</th>' for v in ['Grup','Kapanan','TP','SL','Belirsiz','Net R','Ortalama R','Düşüş R','Model USD','TP dk'])+'</tr></thead><tbody>'+body+'</tbody></table></div>'
     def groups(data,key):
         out={}
         for row in data:out.setdefault(row.get(key,'Diğer'),[]).append(row)
@@ -43,6 +43,13 @@ td,th{text-align:right;padding:12px;border-bottom:1px solid #26394a;font-variant
     output+='</section>'
     output+=table('Yayınlanan sinyaller',[(k,[x for x in rows if x.get('closed') and day(x['closed'])>=date]) for k,date in [('Bugün',now.date()),('Bu hafta',now.date()-timedelta(days=now.weekday())),('Bu ay',now.date().replace(day=1))]])
     output+=table('Ürün sıralaması',groups(rows,'symbol'))+table('Piyasa koşulları',groups(rows,'regime'))
+    for key,title in [('hour','Saat (TSİ)'),('sign','Yön (1 al, −1 sat)'),('topic','Haber'),('entry_mode','Giriş stratejisi')]:
+        output+=table(title,groups(rows,key))
+    for title,data in [('Yayın',rows),('Sessiz',[x for x in lab if not x.get('paired')])]:
+        keys=sorted({key for x in data for key in x.get('flags',{})})
+        output+=table(title+' • gösterge ve faktör karşılaştırması',[
+            (key+label,[x for x in data if x.get('flags',{}).get(key) is value])
+            for key in keys for label,value in [(' • evet',True),(' • hayır',False)]])
     output+=table('Sessiz denemeler',groups(lab,'lab'))+table('Yayın dışı fırsatlar',groups([x for x in lab if x.get('reason')=='Filtre veya sıralama'],'entry_mode'))
     missed=[x for x in db.get('missed',[]) if x['why']=='Filtre veya sıralama']
     output+=f'<p>Seçilmeyen adaylarda gözlenen hedef tarafı {sum(x["observed"]=="Hedef tarafı" for x in missed)} · Stop tarafı {sum(x["observed"]=="Stop tarafı" for x in missed)}. Örnek fiyatlar ilk temas sırasını kanıtlamaz.</p>'

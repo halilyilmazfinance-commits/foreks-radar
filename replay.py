@@ -15,7 +15,8 @@ def load(folder,s):
         data=market.read('https://query1.finance.yahoo.com/v8/finance/chart/'+key+'?range=60d&interval=15m')['chart']['result'][0]
         path.write_text(json.dumps(data))
     data=json.loads(path.read_text())
-    assert data['meta']['symbol']==key
+    if data['meta']['symbol'] not in ({key,'USDJPY=X'} if s=='USDJPY' else {key}):
+        raise ValueError('Unexpected historical instrument')
     q=data['indicators']['quote'][0]
     return [[t,o,h,l,c,v or 0] for t,o,h,l,c,v in zip(data['timestamp'][:-1],*(q[k] for k in
             ['open','high','low','close','volume'])) if None not in (o,h,l,c)]

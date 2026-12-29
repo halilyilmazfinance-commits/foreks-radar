@@ -40,7 +40,7 @@ def draw(r,bars,demo=False):
     label(1450,48,('ÖRNEK VERİ' if demo else r.get('ref','Referans'))+'    •    '+fmt(r['start'],'%d.%m.%Y   %H:%M')+' TSİ',24,LIGHT,anchor='rm')
     label(50,127,r['symbol'],64,WHITE,True,width=390)
     pen.rounded_rectangle((472,86,735,165),16,'#113b37' if d==1 else '#422637')
-    label(496,125,'BUY' if d==1 else 'SELL',43,color,True)
+    label(496,125,'AL' if d==1 else 'SAT',43,color,True)
     pen.polygon([(680+dx,125+d*dy) for dx,dy in [(0,-23),(22,0),(8,0),(8,22),(-8,22),(-8,0),(-22,0)]],fill=color)
     term=r['term'] if r['term'] in ('Kısa','Orta') else 'Uzun'
     label(1450,126,f"{term} vade   /   {r['eta']}   /   {tf}",34,WHITE,True,'rm',670)
@@ -126,7 +126,7 @@ def draw(r,bars,demo=False):
         label(50,1256,f"{r['grade']}  {r['score']}/100   •   {r['regime']}   •   Risk/getiri  1/{r['rr']:.2f}   •   ADX  {r['adx']:.1f}",32,GOLD,True,width=1390)
         label(50,1311,'Likidite bölgeleri   /   Talep  '+' – '.join(map(num,r['demand']))+'     Arz  '+' – '.join(map(num,r['supply'])),25,WHITE,True,width=1390)
         context=r.get('event') or ' · '.join(k+(' uyumlu' if v==d else ' ters') for k,v in r['drivers'].items()) or 'Yön teyidi yok'
-        label(50,1360,'Temel görünüm   /   '+context,24,LIGHT,width=1390)
+        label(50,1360,('EMA 20/50 ↑   •   ' if lines[0][-1]>lines[1][-1] else 'EMA 20/50 ↓   •   ')+'Temel görünüm   /   '+context,24,LIGHT,width=1390)
     else:
         label(50,1266,('Direnç üzerinde kapanış' if d==1 else 'Destek altında kapanış')+'   •   Kırılım seviyesi  '+num(r['level']),29,WHITE,True)
         label(50,1331,f"1 örnek lot  ×{r.get('unit',100)}   /   Brüt senaryo     TP  {r['gain']:+.2f} USD      SL  {r['loss']:+.2f} USD",27,LIGHT,True)

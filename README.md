@@ -90,3 +90,11 @@ python replay_v5.py prices önceki bölümdeki V5 seçim hatasını giderir. V5 
 | 2,5R | 12,772 | 3 / 8 / 5 | −1,417 | 5,371 |
 
 Uzak hedeflerde daha fazla gözlem belirsiz kaldı. Bu örneklemle daha yüksek bir hedefe otomatik geçiş yapılmadı.
+
+### V5 Professional kontrolleri • V6 ile birlikte
+
+29 Aralık 2026 tarihinde güncel V6 korundu. İşlem emri yoktur. Telegram yanıtının asıl mesaj numarası dönüşte de doğrulanır. Belirsiz teslim tekrar gönderilmez. Takip listesindeki ürünlerin fiyatları dönüşüm sırası beklemeden alınır. Bu ek sorgular yayın havuzunu genişletmez. Şifreli ana kayıt yazılmadan önce çözülerek kontrol edilir. Günlük yedek açılışta okunarak sınanır. Günlük tarama sayısı ve gecikme bilgisi birikir. Özel panelde gösterge, haber, saat, yön ve ortalama net R karşılaştırmaları bulunur.
+
+ABD Hazinesi günlük 2 ve 10 yıllık nominal, 10 yıllık reel getiri değişimleri ile EIA haftalık ticari ham petrol stoku, üretim ve rafineri kapasite kullanım değişimleri erişilebildiğinde saatlik yenilenir. Bunlar yayın anında bilinen son tarihli gözlemlerdir. Haftalık değişim beklenti sürprizi anlamına gelmez. Yeni faktörler ve mevcut yön teyitleri ayrı ölçülür. Yeni seriler canlı puanı değiştirmez. Verisiz gözlemler karşılaştırmadan çıkarılır. Gösterge karşılaştırması nedensel etki göstermez.
+
+Geçmiş testte yalnız USDJPY için Yahoo'nun JPY=X ve USDJPY=X adları kabul edilir. 20 Ekim–28 Aralık 2026 aralığında 10 ürün için düzeltilmiş karşılaştırma tekrarlandı. Son dönem 1R grubunda 16 adaydan 6 TP, 8 SL, 2 belirsiz sonuç çıktı. Fiyatlanan 14 senaryoda tahmini ortalama −0,2191 R ve toplam −3,067 R elde edildi. Bu teknik test canlı V6'nın tamamını kapsamaz.

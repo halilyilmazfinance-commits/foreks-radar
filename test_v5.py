@@ -50,7 +50,7 @@ class V5(TestCase):
     @patch.dict(os.environ,RADAR_CHAT='-11',RADAR_TOKEN='test')
     def test_delivery(self):
         with patch.object(publish.httpx,'post') as post:
-            post.return_value.json.return_value={'ok':True,'result':{'chat':{'id':-11},'message_id':29}}
+            post.return_value.json.return_value={'ok':True,'result':{'chat':{'id':-11},'message_id':29,'reply_to_message':{'message_id':20}}}
             self.assertEqual(publish.telegram('test',parent=20),29)
             post.return_value.json.return_value={'ok':True,'result':{'chat':{'id':-22},'message_id':29}}
             with self.assertRaises(ValueError):publish.telegram('test')
