@@ -15,7 +15,7 @@ class V5(TestCase):
         self.assertTrue(all(0<=n<=v5.WEIGHTS[k] for k,n in r['points'].items()))
         self.assertEqual(v5.score(r,0,{},3,True),score-3)
         self.assertEqual(r['points']['news'],0)
-        self.assertIn('Risk/getiri',publish.caption(r))
+        self.assertNotIn('Risk/getiri',publish.caption(r))
         self.assertTrue(chart.draw(r,b,True).startswith(b'\x89PNG'))
         self.assertIsNone(v5.features(b+b[-1:]))
     def test_report(self):

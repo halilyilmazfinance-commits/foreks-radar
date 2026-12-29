@@ -49,5 +49,5 @@ class Checks(TestCase):
         v5.score(r,0,{},0,True)
         text=publish.caption(r)
         self.assertLessEqual(len(text.encode('utf-16-le')),2048)
-        self.assertIn('Talep',text)
+        self.assertIn('Destek',text)
         self.assertTrue(text.endswith(publish.WARNING))

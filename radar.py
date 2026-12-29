@@ -3,8 +3,8 @@ import os, time, json, hashlib, base64, sys, subprocess
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from cryptography.fernet import Fernet
-from strategy import SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
-from publish import telegram,mirror,caption,WARNING
+from strategy import US, TR_STOCK, SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
+from publish import telegram,mirror,caption,tp_message,WARNING
 from chart import draw
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
@@ -114,7 +114,7 @@ def refresh_entry(r,bars,q,rates,records,now):
     pair=build_plan(s,r['term'],r['news'],now,q,dict(rates,**{s:q[1]}),bars,r['tf'],a,reason.append)
     if not pair:return 'yeni_'+reason[0]
     new=pair[0]
-    for key in ('axes','event','macro','official','lab'):
+    for key in ('axes','event','source_url','macro','official','lab'):
         if key in r:new[key]=r[key]
     new['entry_mode']=v6.align(new)
     if new['entry_mode']=='Geri çekilme bekle':return 'yeni_trend_ters'
@@ -219,12 +219,7 @@ def follow(r,now,quotes,cache=None):
             r['net_r']=round(r['sign']*(price-r['entry'])/risk-r.get('cost_r',0),5)
     if r.get('shadow'):return
     if status=='TP':
-        note='Örneklenen spot fiyat' if not period else ('Dukascopy BID M1' if s in market.SPOT else '1 dakikalık referans mum')
-        if 'opening_price' in r:
-            label='Mum açılışı' if period else 'İlk hedef örneği'
-            note=f"{label} {r['opening_price']} · {note}"
-        send(r,f"{s} · {'BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'} · ✅ TP oldu · Hedef {r['tp']}.\n{note} · 1 örnek lot brüt {r['gain']:+.2f} USD"
-             f" (giriş kuru).\nMasraflar hariç. Yalnız TP sonuçları paylaşılır.\n"+WARNING)
+        send(r,tp_message(r))
 
 def fetch(s):
     try:
@@ -246,6 +241,16 @@ def check_target():
     except Exception:
         raise SystemExit('Telegram yönetici yetkisi doğrulanamadı.') from None
     print('Telegram yönetici erişimi doğrulandı.')
+
+def scan_order(core,cycle):
+    # Interleave markets so the time budget cannot always favor the same list.
+    from itertools import zip_longest
+    shares=set(US+TR_STOCK+['NASDAQ','DAX'])
+    other=list(dict.fromkeys(x for x in core+SYMBOLS[4+cycle%2::2] if x not in shares))
+    def shift(seq):
+        offset=cycle%len(seq)
+        return seq[offset:]+seq[:offset]
+    return ['NASDAQ','DAX']+[s for group in zip_longest(shift(other),shift(TR_STOCK),shift(US)) for s in group if s]
 
 def scan_terms(cycle,core):
     # A rotating symbol is seen every second scan, so advance its horizon every pair.
@@ -278,12 +283,16 @@ def run():
     # Check all open FX pairs each round. Rotate the remaining open venues.
     core=list(market.SPOT)+['EURUSD','WTI','USDJPY','USDTRY','GBPUSD','USDCHF',
                            'USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','USDZAR']
-    group=list(dict.fromkeys([s for s in core+SYMBOLS[4+cycle%2::2] if sessions.session(s,now)]
+    core=core+['NASDAQ','DAX']+US+TR_STOCK
+    group=list(dict.fromkeys([s for s in scan_order(core,cycle) if sessions.session(s,now)]
                              +[r['symbol'] for r in records+db.get('shadow',[]) if not r.get('result')]))
     # Refresh watched symbols without changing the publication rotation.
     watched={x['symbol'] for x in db.get('watch',[]) if now<=x['until']}
     requested=group+sorted(watched-set(group))
-    with ThreadPoolExecutor(5) as pool:
+    print('Seans kapsamı',{'BIST':sum(s in group and bool(sessions.session(s,now)) for s in TR_STOCK),
+          'Nasdaq hisseleri':sum(s in group and bool(sessions.session(s,now)) for s in US),
+          'Endeksler':[s for s in ('NASDAQ','DAX') if s in group and sessions.session(s,now)]})
+    with ThreadPoolExecutor(7) as pool:
         results=dict(zip(requested,pool.map(fetch,requested)))
     now=time.time()
     quotes={s:q for s,q in results.items() if q and 0<=now-q[0]<=300 and q[1]>0}
@@ -350,10 +359,11 @@ def run():
         if time.time()-started>275:reject(s,'-','süre');break
         hold,macro=macro6.context(s,macros,now,quotes)
         if hold:reject(s,'-','makro');continue
-        view,label,conflict=events.bias(s,items,now)
-        extra,reason,blocked=events.issuer_bias(s,items,now)
+        links,issuer_links=[],[]
+        view,label,conflict=events.bias(s,items,now,links)
+        extra,reason,blocked=events.issuer_bias(s,items,now,issuer_links)
         if blocked or (extra and view and extra!=view):reject(s,'-','şirket_haberi');continue
-        if extra:view,label=extra,reason
+        if extra:view,label,links=extra,reason,issuer_links
         if conflict:reject(s,'-','çelişki');continue
         headline=news.context(s,items,now)
         if headline is None:reject(s,'-','haber_bekleme');continue
@@ -369,7 +379,7 @@ def run():
             if not pair:continue
             r,bars=pair
             if view and view!=r['sign']:reject(s,term,'ters_haber');continue
-            if view:r['event']=label
+            if view:r.update(event=label,source_url=links[0])
             def duplicate(rows):
                 return any(x.get('bar')==r['bar'] and x['symbol']==s and x.get('tf')==r['tf'] for x in rows)
             if duplicate(records):reject(s,term,"aynı_mum");continue

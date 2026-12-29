@@ -86,21 +86,27 @@ def picture(draw,r,bars):
         try:return draw(r,bars[-count:])
         except (ValueError,IndexError,OSError,KeyError,TypeError,ZeroDivisionError):pass
     from PIL import Image, ImageDraw, ImageFont
+    from publish import horizon,stars,number,WARNING
     from io import BytesIO
     for mode in ('line','levels'):
         try:
-            img=Image.new('RGB',(1100,620),'#081728')
+            img=Image.new('RGB',(1100,740),'#081728')
             pen=ImageDraw.Draw(img)
             font=ImageFont.load_default(size=32)
-            pen.text((50,40),f"{r['symbol']}   {r['tf']}   {'BUY' if r['sign']==1 else 'SELL'}   {r['score']}/100",font=font)
+            pen.text((50,40),f"{r['symbol']}   {'BUY' if r['sign']==1 else 'SELL'}   {r['score']}/100  "+'★'*stars(r['score']),font=font)
+            if 'term' in r:pen.text((650,40),horizon(r),font=font)
+            digits=r.get('digits',2)
+            if 'support' in r and 'resistance' in r:
+                pen.text((50,575),'Destek '+number(r['support'],digits)+'       Direnç '+number(r['resistance'],digits),font=font)
+            pen.text((50,665),WARNING,font=font)
             prices=[x[4] for x in bars[-60:]] if mode=='line' else []
             levels=[r[k] for k in ('entry','tp','sl')]
             lo,hi=min(prices+levels),max(prices+levels)
             def y(p):return 520-400*(p-lo)/(hi-lo)
             if prices:pen.line([(50+13*i,y(p)) for i,p in enumerate(prices)],'#edf7ff',4)
-            for p,label,c in zip(levels,['Entry','TP','SL'],['#ffcc66','#38dfb5','#ff7285']):
+            for p,label,c in zip(levels,['Giriş','TP','SL'],['#ffcc66','#38dfb5','#ff7285']):
                 pen.line((50,y(p),830,y(p)),c,2)
-                pen.text((850,y(p)-18),label+' '+str(p),fill=c,font=font)
+                pen.text((850,y(p)-18),label+' '+number(p,digits),fill=c,font=font)
             buf=BytesIO()
             img.save(buf,'PNG')
             return buf.getvalue()

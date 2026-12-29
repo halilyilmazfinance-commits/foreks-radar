@@ -36,7 +36,7 @@ class Checks(unittest.TestCase):
         v5.score(x,0,{},0,True)
         self.assertGreater(x['points']['rr'],6)
         self.assertTrue(all(z['shadow'] and z['paired'] for z in v6.variants(x)))
-        self.assertIn('MN1',publish.caption(x))
+        self.assertNotIn('MN1',publish.caption(x))
         self.assertLessEqual(len(publish.caption(x)),1024)
         self.assertTrue(chart.draw(x,b,True).startswith(b'\x89PNG'))
     def test_macro(self):

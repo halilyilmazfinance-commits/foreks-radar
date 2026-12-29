@@ -141,7 +141,7 @@ RULES=[
  ('OPEC üretim artışı',r'opec.{0,44}(?:üretimi artırdı|raises output|increases production)',-1,'oil'),
  ('ABD ham petrol stokları',r'(?:eia|abd|us ).{0,35}(?:ham petrol stok|crude (?:stocks|inventories)).{0,35}(?:beklenenden fazla azaldı|fell more than expected)',1,'oil'),
  ('ABD ham petrol stokları',r'(?:eia|abd|us ).{0,35}(?:ham petrol stok|crude (?:stocks|inventories)).{0,35}(?:beklenenden fazla arttı|rose more than expected)',-1,'oil')]
-def bias(s,items,now):
+def bias(s,items,now,sources=None):
     views=defaultdict(list)
     for t,name,title,url in items:
         if not 0<=now-t<=10800 or re.search(r'\?|yapabilir|bekleniyor|tahmin ediliyor|may |might |could |expected to |rumou?r|iddia|yalanladı|last year',title,re.I):continue
@@ -153,14 +153,11 @@ def bias(s,items,now):
                 views[(key,d*side)].append((t,publisher(name),title.lower(),url))
     if len({d for _,d in views})>1:return 0,'Çelişkili haber',True
     for (label,d),reports in views.items():
-        for t,host,title,url in reports:
-            if any(abs(t-t2)<=3600 and host!=h2 and title!=title2 and url!=u2
-                   for t2,h2,title2,u2 in reports):
-                return d,label,False
+        if corroborated(reports,sources):return d,label,False
     return 0,'',False
 
 # Company-specific reports require an explicit issuer and two publishers.
-def issuer_bias(s,items,now):
+def issuer_bias(s,items,now,sources=None):
     from strategy import TR_STOCK,US
     from news import KEYS
     if s not in TR_STOCK+US+['XAGUSD','WTI']:return 0,'',False
@@ -182,6 +179,21 @@ def issuer_bias(s,items,now):
             if re.search(pattern,title,re.I):found[label,d].append((t,publisher(name),title.casefold(),url))
     if len({d for label,d in found})>1:return 0,'Çelişkili haber',True
     for (label,d),rows in found.items():
-        if any(abs(t-z)<=3600 and a!=b and c!=e and u!=v for t,a,c,u in rows for z,b,e,v in rows):
-            return d,label,False
+        if corroborated(rows,sources):return d,label,False
     return 0,'',False
+
+def corroborated(rows,sources):
+    from urllib.parse import urlsplit
+    for t,a,c,u in rows:
+        for z,b,e,v in rows:
+            if abs(t-z)>3600 or a==b or c==e or u==v:continue
+            if sources is not None:
+                for link in sorted((u,v),key=len):
+                    try:parsed=urlsplit(link)
+                    except ValueError:continue
+                    if (parsed.scheme=='https' and parsed.hostname and not parsed.username
+                        and len(link.encode('utf-16-le'))<=1100 and not any(x.isspace() for x in link)):
+                        sources.append(link)
+                if not sources:continue
+            return True
+    return False

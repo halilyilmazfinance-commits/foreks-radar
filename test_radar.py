@@ -93,7 +93,7 @@ class Tests(unittest.TestCase):
         self.assertIn('BUY ⬆️',publish.caption(r))
         r.update(sign=-1,tf='H1')
         self.assertIn('SELL ⬇️',publish.caption(r))
-        self.assertIn('H1',publish.caption(r))
+        self.assertIn('Vade: Kısa',publish.caption(r))
     def test_prices(self):
         import market
         self.assertTrue(market.sane('EURUSD',1.08,{'EUR':.93,'USD':1}))

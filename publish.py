@@ -1,43 +1,58 @@
 import os,json,httpx
-from strategy import TERMS
+from strategy import US,TR_STOCK
+
 WARNING='Yatırım tavsiyesi değildir.'
 
+def number(x,digits):
+    return f'{x:,.{digits}f}'.translate(str.maketrans(',.','.,'))
+
+def stars(score):
+    return 3 if score>=90 else 2 if score>=80 else 1 if score>=70 else 0
+
+def horizon(r):
+    term=r['term']
+    if term in ('3 ay','6 ay'):return term+'lık'
+    eta=r.get('eta','')
+    return term+(f' ({eta})' if eta else '')
+
+def symbol_line(r):
+    s=r['symbol']
+    icon={'XAUUSD':'🥇','XAGUSD':'🥈','EURUSD':'💶','NASDAQ':'🇺🇸','DAX':'🇩🇪',
+          'WTI':'🛢️','BRENT':'🛢️','NATGAS':'🔥'}.get(s,'🇹🇷' if s in TR_STOCK else '🇺🇸' if s in US else '📊')
+    return f"{icon} {s} | "+('BUY ⬆️' if r['sign']==1 else 'SELL ⬇️')
+
+def summary(r):
+    event=r.get('event')
+    up=r['sign']==1
+    info={
+        'Fed faiz artırımı':'Fed politika faizini yükseltti.',
+        'Fed faiz indirimi':'Fed politika faizini düşürdü.',
+        'ECB faiz artışı':'Avrupa Merkez Bankası faiz artırdı.',
+        'ECB faiz indirimi':'Avrupa Merkez Bankası faiz indirdi.',
+        'ABD enflasyonu yüksek':'ABD enflasyonu beklentilerin üzerinde açıklandı.',
+        'ABD enflasyonu düşük':'ABD enflasyonu beklentilerin altında açıklandı.',
+        'OPEC üretim kesintisi':'OPEC petrol üretimini azaltma kararı aldı.',
+        'OPEC üretim artışı':'OPEC petrol üretimini artırdı.',
+        'ABD ham petrol stokları':'ABD ham petrol stokları beklenenden fazla '+('azaldı.' if up else 'arttı.'),
+        'TCMB':'TCMB politika faizini '+('indirdi.' if up else 'artırdı.'),
+        'Bilanço':'Şirketin kârı beklentilerin '+('üzerinde kaldı.' if up else 'altında kaldı.'),
+        'Sanayi talebi':'Gümüşe yönelik sanayi talebi '+('arttı.' if up else 'azaldı.'),
+        'Arz kesintisi':'Petrol arzında kesinti bildirildi.'}
+    return info.get(event,'')+(' Bu gelişme fiyatı destekleyebilir.' if up else ' Bu gelişme satış baskısını artırabilir.')
+
 def caption(r):
-    def price(k):
-        return f"{r[k]:.{r['digits']}f}"
-    if r.get('version') in (5,6):
-        side='AL ⬆️' if r['sign']==1 else 'SAT ⬇️'
-        drivers=' · '.join(k+(' destekliyor' if d==r['sign'] else ' ters yönde') for k,d in r['drivers'].items())
-        context=r.get('event') or drivers or 'Yön teyidi yok'
-        trend='yukarı' if (r['sign']==1)==r['flags']['EMA'] else 'aşağı'
-        zones=['–'.join(format(x,f".{r['digits']}f") for x in r[k]) for k in ('demand','supply')]
-        body=(f"{r['symbol']} · {side}   |   {r['grade']} {r['score']}/100\n"
-              f"{r['term']} · {r['eta']} · {r['tf']}   |   Risk/getiri 1/{r['rr']:.2f}\n"
-              f"Giriş {price('entry')}   •   TP {price('tp')}   •   SL {price('sl')}\n"
-              f"{r['regime']} · EMA 20/50 trendi {trend}, ADX {r['adx']:.1f}, RSI {r['rsi']:.1f}\n"
-              f"Destek {price('support')} · Direnç {price('resistance')}\nLikidite tahmini · Talep {zones[0]} · Arz {zones[1]}\n"
-              f"Temel görünüm · {context}\n{r['ref']} · 1 örnek lot ×{r['unit']} · Teorik brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n")
-        if r.get('version')==6:
-            from v6 import fmt
-            body=f"◆ V6  •  {r['entry_mode']}\n"+body+fmt(r)+'\n'
-            if r.get('confidence') is not None:body+=f"Geçmiş uyum endeksi {r['confidence']}/100\n"
-            if r.get('macro'):
-                m=r['macro']
-                body+='★'*m['stars']+' '+m['name'][:48]+'\n'
-        footer='Puan olasılık değildir. Masraflar hariç. Yalnız TP paylaşılır. '+WARNING
-        news=r.get('news','')
-        if len((body+footer).encode('utf-16-le'))>2048:
-            body=(body+footer).encode('utf-16-le')[:2048-len(footer.encode('utf-16-le'))-6].decode('utf-16-le','ignore')+'…\n'
-        return body+(news+'\n' if len((body+news+footer).encode('utf-16-le'))<2030 else '')+footer
-    return (f"{r['symbol']} · {'BUY ⬆️' if r['sign']==1 else 'SELL ⬇️'} | {r['term'] if r['term'] in ('Kısa','Orta') else 'Uzun'} vade · {r['eta']}\n"
-            f"Giriş {price('entry')} | TP {price('tp')} | SL {price('sl')}\n"
-            f"{r.get('ref','Örnek')} · 1 örnek lot ×{r.get('unit',100)}\n"
-            f"Teorik brüt {r['gain']:+.2f} / {r['loss']:+.2f} USD\n"
-            f"{r.get('tf',TERMS[r['term']][0])} · 20 mumluk {'direnç' if r['sign']==1 else 'destek'} {price('level')} seviyesinde kırıldı. "
-            f"EMA 20/50 uyumlu. RSI {r['rsi']:.1f}.\n"
-            +('İki kaynakta aynı yön · '+r['event']+'\n' if r.get('event') else '')
-            +('Gündem · '+r['news']+'\n' if r['news'] else '')+
-            'Süre tahminidir. Masraflar hariç. Yalnız TP sonuçları paylaşılır.\n'+WARNING)
+    price=lambda k:number(r[k],r['digits']) if k in r else '—'
+    score=r.get('score',0)
+    body=(symbol_line(r)+'\n\n⏳ Vade: '+horizon(r)+
+          f"\n\n🎯 Giriş: {price('entry')}\n🟢 TP: {price('tp')}\n🔴 SL: {price('sl')}"+
+          f"\n\n🏆 İşlem Kalitesi: {score}/100 "+'⭐'*stars(score)+'\n\n')
+    if r.get('event') and r.get('source_url'):
+        body+='📰 Haber Özeti\n'+summary(r)+'\n\n🔗 Haber Kaynağı: '+r['source_url']
+    else:body+='📊 Teknik Analiz'
+    return body+f"\n\n🔻 Destek: {price('support')}\n🔺 Direnç: {price('resistance')}\n\n"+WARNING
+
+def tp_message(r):
+    return symbol_line(r)+'\n\n✅ TP oldu · '+number(r['tp'],r.get('digits',2))+'\n\n'+WARNING
 
 def telegram(text,image=None,parent=None):
     data=dict(chat_id=os.environ['RADAR_CHAT'])

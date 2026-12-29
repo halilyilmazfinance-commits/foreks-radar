@@ -93,7 +93,7 @@ class Horizon(unittest.TestCase):
             post=stack.enter_context(patch.object(radar,'send'))
             radar.run()
             self.assertEqual(post.call_count,1)
-            self.assertIn('Standart 75/100',post.call_args.args[1])
+            self.assertIn('İşlem Kalitesi: 75/100 ⭐',post.call_args.args[1])
             self.assertTrue(post.call_args.args[2].startswith(b'\x89PNG'))
 
     def test_horizon_filter(self):
