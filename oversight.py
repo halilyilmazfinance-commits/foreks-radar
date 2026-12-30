@@ -71,8 +71,8 @@ def summarize(db,now,by_group):
     trials=[x for x in db.get('shadow',[]) if x.get('lab')=='Alternatif puan' and x.get('closed')]
     target['alternative']=evaluation.metrics(trials)
     target['live_days']=sum(bool(x.get('manager')) for x in reports.values())
-    target['validation_scan']=bool(target.get('validation_scan') or
-        (health.get('fresh') and health.get('selection',{}).get('checked')))
+    slots=db.get('coverage7',{}).get(today,{}).get('slots',[])
+    target['validation_scan']=len(set(slots))>=24 and max(slots)-min(slots)>=32
     target['validation']=validation(db,db.get('heartbeat',now))
     target['live_totals']=evaluation.metrics(rows)
     return target
@@ -85,7 +85,7 @@ def section(db):
     if validation_state:
         v=validation_state
         status='Manuel incelemeye hazır' if v['review'] else 'Deneme sürüyor'
-        out.append(f'<h3>{status}</h3><p>Bağımsız alternatif model · {v["priced"]}/500 fiyatlanmış sonuç · {v["days"]}/30 izleme günü</p>')
+        out.append(f'<h3>{status}</h3><p>V6 karşılaştırması • Alternatif model · {v["priced"]}/500 fiyatlanmış sonuç · {v["days"]}/30 izleme günü</p>')
         out.append('<p>Karşılanmayan koşullar · '+html.escape(', '.join(k for k,val in v['checks'].items() if not val) or 'Yok')+'</p>')
         out.append('<p>Geçmiş test ve diğer sanal stratejiler bu sayaca dahil edilmez. Otomatik geçiş kapalıdır.</p>')
     year=db.get('year_review')

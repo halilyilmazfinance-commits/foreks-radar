@@ -8,6 +8,7 @@ from publish import telegram,mirror,caption,tp_message,WARNING
 from chart import draw
 import allocation,metalfeed,evaluation,oversight,factors as context
 from collections import Counter,defaultdict
+import v7
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
 from strategy import day,verify_plan
@@ -363,6 +364,9 @@ def run():
         except (KeyError,ValueError,OSError,IndexError,TypeError) as e:
             print('Takip',type(e).__name__)
             if now>r['end']+7*86400:r.update(result='Belirsiz',closed=now)
+    if live:
+        try:v7.track(db,history,now,outcome)
+        except Exception as exc:print('::warning::V7 deneme ölçümü',type(exc).__name__)
     v6.audit(records,quotes,now,history)
     v6.monitor(db,now,quotes)
     quotes={s:q for s,q in quotes.items() if s in group}
@@ -627,6 +631,11 @@ def run():
                     if currency and not sessions.ready(currency,valid.get(currency),check):continue
                     if not verify_plan(r):continue
                     print('1 lot USD kontrolü',r['symbol'],r['gain'],r['loss'])
+                if live:
+                    try:
+                        r['audit7']=v7.audit(r,records)
+                        r['exits7']=list(v7.experiments(r))
+                    except Exception as exc:print('::warning::V7 analiz',type(exc).__name__)
                 records.append(r)
                 send(r,caption(r),pic)
                 if r.get('version')==6:
@@ -691,10 +700,13 @@ def run():
             except Exception:print('::warning::Geçmiş test raporu okunamadı')
         reports[today]['product_rejections']=prev.get('product_rejections',{})
         reports[today]['warnings']=prev.get('warnings',{})
+        try:v7.scan(db,now)
+        except Exception as exc:print('::warning::V7 raporu',type(exc).__name__)
         oversight.summarize(db,now,by_group)
+        print('V7 tarama tamamlandı',db['health'].get('reason7','—'))
     if live and os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as fh:
-            print('### V6 •',today,'TSİ','\n\n',len(quotes),'güncel fiyat •',len(active),'haber akışı •',lag,'sn tarama arası',file=fh)
+            print('### V7 •',today,'TSİ','\n\n',len(quotes),'güncel fiyat •',len(active),'haber akışı •',lag,'sn tarama arası',file=fh)
             print('Seçim',shortlist,file=fh)
             print('Puanlar',counts,'Eleme',reasons,file=fh)
             print('Günlük tarama',reports[today]['scans'],'· gecikme',reports[today]['delays'],

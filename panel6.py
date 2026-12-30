@@ -70,7 +70,8 @@ td,th{text-align:right;padding:12px;border-bottom:1px solid #26394a;font-variant
     reviews=[x['review'] for x in rows if 'review' in x]
     output+=f'<h2>SL incelemesi</h2><p>İncelenen {len(reviews)} · Sonradan hedef görülen {sum(bool(x.get("later_tp")) for x in reviews)} · Girişe dönen {sum(bool(x.get("recovery")) for x in reviews)} · Kırılım gerisine dönen {sum(bool(x.get("false_break")) for x in reviews)}</p>'
     import oversight
-    output+=oversight.section(db)
+    import v7
+    output+=v7.section(db)+oversight.section(db)
     return output+'<p>Net R, ilk risk birimine göre maliyetli sonuçtur. Düşüş kapanmış kayıtlarla hesaplanır. Model USD bir örnek lot içindir. Eksik gözlemler ve belirsiz sonuçlar kazanç hesabına katılmaz. Çizgi veri olmadığını gösterir. Sessiz denemeler aynı adayı farklı hedeflerle ölçebilir. Gerçek emir verilmez.</p></html>'
 
 if __name__=='__main__':

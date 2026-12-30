@@ -1,4 +1,14 @@
-# krncislm
+# İşlem Radarı V7
+
+Telegram yayınında V6 seçimi, 70 puan, günlük en fazla 20 sinyal, ürün başına kontenjanlar ve yaklaşık 150 saniyelik tarama hedefi korunur. Zorunlu yayın sayısı yoktur. 20 farklı ürün bulunamazsa sonraki tarama genişler. Yeni denemeler yayın yapmaz. Aracı kuruma emir gitmez.
+
+Özel raporu güncel radar.enc ve yerel radar.env ile python panel6.py üzerinden açın. GitHub çalışırken canli.cmd kullanmayın. Kayıt veya bot anahtarı kaybolursa yeni boş kayıtla başlamayın. V6 koduna geri dönerken güncel şifreli defteri koruyun.
+
+V7 • Karşıt görüş, trend uyumu, maliyet, benzer geçmiş ve hedef alanını inceler. 0,75R / 1,25R / ATR / başa baş / iz süren stop / yarı kapama / yarı süre senaryoları mevcut dakikalık veriyle izlenir. Aynı girişler bağımsız örnek değildir. Yarı kapama 0,5R seviyesinde yarısını kapatır. Dakika içi sıralama ve eksik maliyetler sonuçları etkileyebilir. Veri biterse deneyler belirsiz kalabilir. Yeni API veya ücretli model gerekmez.
+
+V7 doğrulaması için bir günde en az sekiz saate yayılan 24 ayrı çeyrek saatte güncel fiyat, grafik kontrolü ve en az iki haber kaynağı gerekir. 90 etkin gün, 1000 ayrı fiyatlanmış alternatif sinyal, yüzde 2 altında eksik sonuç, iki kat maliyette pozitif ortalama, en az üç yıllık geçmiş, ayrılmış dönem ve 1,50 kâr faktörü hedeflenir. Model otomatik değişmez. Alttaki eski sürüm notları tarihsel bilgi sağlar.
+
+## Önceki sürümler
  
 [İşlem kuralları, geçmiş test ve geliştirme planı](DEGERLENDIRME.md)
 
@@ -15,7 +25,7 @@ Her ürünün kendi sözleşme çarpanı, model fiyat hassasiyeti ve USD dönü�
 Örneğin 100 ons altın için 5,00 USD, 5.000 ons gümüş için 0,100 USD ve 100.000 birim EURUSD için 0,00500 fiyat mesafesi kullanılır. Bunlar modeldeki çarpanlardır. Kur değişimi, açılış boşluğu, fiyat kayması ve giderler gerçek sonucu değiştirebilir. Geçmiş sinyallerin seviyeleri olduğu gibi kalır. Farklı risk katsayılarıyla oluşturulan sessiz karşılaştırmalar yayımlanmaz. Aşağıdaki eski tarihsel testler yeni hedef kuralının performansını ölçmez.
 
 ## Günlük hedef ve seçim
-Türkiye gününde hedef ve üst sınır 20 yayındır. Her turda geçmiş seçim listesinden bağımsız olarak yeni fiyatlarla en az 20 farklı ürün ve grafik kombinasyonunda giriş, hedef ve stop planı aranır. Kırılımı bekleyen koşullu planlar bu sayıya dahildir. Bunlar tetiklenmiş sinyal veya gerçekleşmiş işlem sayılmaz. Yeterli plan yoksa ya da hiçbir aday kontrolleri geçmiyorsa o turda yayın yapılmaz.
+Türkiye gününde hedef ve üst sınır 20 yayındır. Her turda geçmiş seçim listesinden bağımsız olarak yeni fiyatlarla en az 20 farklı ürün ve grafik kombinasyonunda giriş, hedef ve stop planı aranır. Kırılımı bekleyen koşullu planlar bu sayıya dahildir. Bunlar tetiklenmiş sinyal veya gerçekleşmiş işlem sayılmaz. Hiçbir aday kontrolleri geçmiyorsa o turda yayın yapılmaz.
 
 - Kapanmış mumda doğrulanan adaylar puanlanır. İlk stratejiye ek olarak EMA dönüş testinde güçlü yapı, fiyat alanı, en az üç uyumlu vade, teyit trendi, gövde ve gösterge uyumu aranır. Bu ek yöntemin canlı başarı oranı henüz ölçülmedi.
 - 70 puan altı yayımlanmaz. Son kontrollerden sonra yüksek puan, düşük tahmini maliyet, vade uyumu, doğrulanmış haber ve ürün önceliği sırasıyla tek seçim yapılır. Puan başarı olasılığı değildir.
@@ -131,6 +141,6 @@ Günlük yayın üst sınırı 20, asgari puan 70. Dağılım altın 3, gümüş
 
 Önceki turda 20 farklı puanlanmış ürün yoksa sonraki tarama geniş tutulur. Genel tarama için nominal aralık 5 dakika, öncelikli tur için 150 saniyedir. Görev süresi ve GitHub zamanlama gecikmesi aralığı uzatabilir. Son fiyat ve grafik üretimi sonrasında süre kontrolleri yenilenir.
 
-Alternatif puan, EMA devam ve diğer denemeler ayrı izlenir. Alternatif modelin sanal sonuçları yalnız kendi günlük limitleriyle toplanır. Yayında 20 farklı aday şartı sürer. Ayrı sanal örneklem bu yayın şartına bağlı olmadığından canlı portföyü bire bir temsil etmez. Şifreli raporda aynı ürün, grafik ve mum bir kez sayılır. Açık, belirsiz, eşlenmiş ve eski deney kayıtları 500 sonuca dahil edilmez. En az 30 etkin izleme günü, maliyet sonrası pozitif ortalama ve en az 1,30 kâr faktörü aranır. Yıllık test ve ayrılmış son dönem ayrıca değerlendirilir. Sonuçlar yeterli olsa dahi otomatik model geçişi yoktur.
+Alternatif puan, EMA devam ve diğer denemeler ayrı izlenir. Alternatif modelin sanal sonuçları yalnız kendi günlük limitleriyle toplanır. 20 aday geniş tarama hedefidir. Daha az aday varsa diğer kontrollerden geçen sinyal yine yayımlanabilir. Ayrı sanal örneklem bu yayın şartına bağlı olmadığından canlı portföyü bire bir temsil etmez. Şifreli raporda aynı ürün, grafik ve mum bir kez sayılır. Açık, belirsiz, eşlenmiş ve eski deney kayıtları 500 sonuca dahil edilmez. En az 30 etkin izleme günü, maliyet sonrası pozitif ortalama ve en az 1,30 kâr faktörü aranır. Yıllık test ve ayrılmış son dönem ayrıca değerlendirilir. Sonuçlar yeterli olsa dahi otomatik model geçişi yoktur.
 
 Güncel şifreli kayıtla yerel özel panel için radar.env ayarları bulunan proje dizininde python oversight.py çalıştırılır. Konsoldaki geçici adres sadece yerel makinede açılır.

@@ -3,14 +3,18 @@ set -euo pipefail
 # One writer under radar-prod. No reset or replay of an uncertain delivery.
 failures=0
 entry=radar.py
-stable=88cdba3155e1e33c4cccfdeacaa1c5da93658209
+stable=6202ec5e8db0d2bf5e7a6025537ed15118c8d3e4
 for (( i=0; i<55; i++ )); do
     if (( i )); then
         wait_for=$((next - SECONDS))
         if (( wait_for > 0 )); then sleep "$wait_for"; fi
     fi
     if (( SECONDS >= 8300 )); then break; fi
-    git fetch -q --no-tags origin main || { sleep 10; git fetch -q --no-tags origin main; }
+    for delay in 0 3 9 20; do
+        sleep "$delay"
+        if git fetch -q --no-tags origin main; then break; fi
+        if (( delay == 20 )); then exit 1; fi
+    done
     if [[ $(git rev-parse HEAD) != $(git rev-parse FETCH_HEAD) ]]; then
         echo "Ana dal değişti. Yeni sürüm sıradaki görevde çalışacak."
         exit 0
@@ -26,6 +30,7 @@ for (( i=0; i<55; i++ )); do
             exit 1
         fi
         if (( failures >= 3 )); then exit 1; fi
+        next=$((SECONDS+failures*15))
         if (( failures == 2 )); then
             echo "::warning::İki tarama başarısız. Bu görevde doğrulanmış önceki sürüme geçiliyor."
             git fetch -q --depth=1 origin "$stable"
