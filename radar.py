@@ -544,9 +544,9 @@ def run():
             shadow.append(item)
             break
     print('Seçim havuzu',shortlist,flush=True)
-    if not selection.ready(real):
-        reject('*','-','20_plan_yok')
-        ranked.clear()
+    # Pool depth controls scan breadth only. Keep individually fresh, scored candidates.
+    scored_symbols={p['symbol'] for p in real}
+    ranked=[item for item in ranked if item[1]['symbol'] in scored_symbols]
     for score,x,bars_for_trial in sorted(alternate,key=lambda t:-t[0]):
         if not live:break
         if not allowed(challenger,x['symbol'],x['term'],now) or not quality.portfolio(challenger,x['symbol'],x['sign'],now,valid):continue
@@ -622,9 +622,6 @@ def run():
                 if r.get('version')==6:
                     if check-r['bar']>=2*market.SECONDS[r['tf']] or check-r['quote']>300:
                         reject(r['symbol'],r['term'],'görsel_sonrası_süre')
-                        continue
-                    if sum(sessions.ready(a['symbol'],valid.get(a['symbol']),check) and check-a['bar']<2*market.SECONDS[a['tf']] for a in real)<20 and live:
-                        reject(r['symbol'],r['term'],'aday_süresi_doldu')
                         continue
                     currency=market.conversion_symbol(r['symbol'])
                     if currency and not sessions.ready(currency,valid.get(currency),check):continue

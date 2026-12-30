@@ -51,7 +51,7 @@ class Pool(unittest.TestCase):
         bars=rows(900)
         p=bars[-1][4]
         def yahoo(s,tf):return now,p,rows(market.SECONDS[tf])
-        for size in (1,5):
+        for size,clear in ((1,False),(5,False),(1,True)):
             db=dict(records=[],samples={},providers={})
             def quote(s):
                 if s in ['EURUSD','GBPUSD','AUDUSD','NZDUSD','USDCHF'][:size]:
@@ -66,12 +66,19 @@ class Pool(unittest.TestCase):
                     st.enter_context(patch.object(obj,key,return_value=val))
                 st.enter_context(patch.object(market,'yahoo',side_effect=yahoo))
                 st.enter_context(patch.object(radar,'fetch',side_effect=quote))
+                if clear:
+                    st.enter_context(patch.object(radar.evaluation,'evaluate',return_value=dict(blocked=[],score=85)))
+                    st.enter_context(patch.object(selection,'allowed_model',return_value=True))
+                    refresh=st.enter_context(patch.object(radar,'refresh_entry',return_value='test_eski_fiyat'))
                 post=st.enter_context(patch.object(radar,'send'))
                 st.enter_context(patch('builtins.print'))
                 radar.run()
+                if clear:
+                    refresh.assert_called_once()
+                    self.assertEqual(db["health"]["rejections"]["test_eski_fiyat"],1)
                 self.assertEqual(post.call_count,0,db["health"])
                 self.assertEqual(db["health"]["selection"]["unique"],size)
-                self.assertEqual(db["health"]["rejections"]["20_plan_yok"],1)
+                self.assertTrue(db['health']['selection']['shortage'])
                 self.assertEqual(db['health']['selection']['plans'],size*5)
 
     def test_private_report(self):
