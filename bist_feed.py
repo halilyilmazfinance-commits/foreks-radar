@@ -128,8 +128,7 @@ def summary(symbols,report):
                 teyit=sum(' + ' in x.get('source','') for x in report.values()))
 
 def label(r):
-    tm=datetime.fromtimestamp(r['quote'],TR).strftime('%H:%M:%S')
-    return f"Gecikmeli analiz • Veri {tm} TSİ • {int((r['start']-r['quote'])//60)} dk gecikme"
+    return f"{int((r['start']-r['quote'])//60)} dk gecikmeli"
 
 def activate(r,rows,until):
     """Only a fully observed post-publication candle can activate a scenario."""
@@ -184,8 +183,3 @@ def size(s,p,d,atr,fx):
 def verify(r):
     expected=size(r['symbol'],r['entry'],r['sign'],r['atr'],r['fx'])
     return bool(expected and all(r.get(k)==v for k,v in expected.items()))
-
-def position(r):
-    ref=(f"SimpleFX referansı • {r['cfd_lots']} lot × {r['contract_size']} pay"
-         if r.get('cfd_lots') else f"Pay bazlı örnek • {r['unit']} adet")
-    return ref+f" • Brüt ±{r['gain']:.2f} USD".replace('.',',')

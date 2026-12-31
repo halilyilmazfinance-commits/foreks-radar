@@ -55,9 +55,13 @@ class Bist(unittest.TestCase):
         self.assertEqual(b.activate(self.r,[[self.t+60,100,103,99,100,0]],self.t+120),'Belirsiz')
     def test_caption(self):
         msg=publish.caption(self.r)
-        self.assertIn('Gecikmeli',msg)
-        self.assertIn('11:45:00',msg)
-        self.assertIn('Gecikmeli',publish.tp_message(self.r))
+        self.assertIn('15 dk gecikmeli',msg)
+        self.assertNotIn('teyit',publish.tp_message(self.r))
+        self.assertIn('TP oldu',publish.tp_message(self.r))
+        for lots in (None,100):
+            msg=publish.caption(dict(self.r,bist_sized=True,unit=863873,gain=500,cfd_lots=lots,contract_size=1))
+            for word in ('863873','adet','lot','Brüt','USD','teyit','takibi','örnek','SimpleFX'):
+                self.assertNotIn(word,msg)
     def test_position(self):
         import strategy
         for s in ('THYAO','AKBNK'):
@@ -86,5 +90,5 @@ class Bist(unittest.TestCase):
         self.assertTrue(plan['delayed'])
         self.assertIsNone(radar.refresh_entry(plan,bars,q,{},[],self.t))
         plan.update(supply=[342,344],demand=[337,338],score=82,support=337,resistance=344)
-        self.assertIn('lot',publish.caption(plan))
+        self.assertNotIn('lot',publish.caption(plan))
         self.assertTrue(chart.draw(plan,bars).startswith(b'\x89PNG'))

@@ -46,20 +46,16 @@ def caption(r):
     body=(symbol_line(r)+'\n\n⏳ Vade: '+horizon(r)+
           f"\n\n🎯 Giriş: {price('entry')}\n🟢 TP: {price('tp')}\n🔴 SL: {price('sl')}"+
           f"\n\n🏆 İşlem Kalitesi: {score}/100 "+'⭐'*stars(score)+'\n\n')
-    if r.get('bist_sized'):
-        from bist_feed import position
-        body+=position(r)+'\n'
     if r.get('delayed'):
         from bist_feed import label
-        body=label(r)+'\n'+body+'Giriş yayın sonrası teyit edilir. TP/SL takibi gecikmelidir.\n\n'
+        body=body.replace('\n',' · '+label(r)+'\n',1)
     if r.get('event') and r.get('source_url'):
         body+='📰 Haber Özeti\n'+summary(r)+'\n\n🔗 Haber Kaynağı: '+r['source_url']
     else:body+='📊 Teknik Analiz'
     return body+f"\n\n🔻 Destek: {price('support')}\n🔺 Direnç: {price('resistance')}\n\n"+WARNING
 
 def tp_message(r):
-    prefix='Gecikmeli BIST analizi • Giriş sonrası teyit\n' if r.get('delayed') else ''
-    return prefix+symbol_line(r)+'\n\n✅ TP oldu · '+number(r['tp'],r.get('digits',2))+'\n\n'+WARNING
+    return symbol_line(r)+'\n\n✅ TP oldu · '+number(r['tp'],r.get('digits',2))+'\n\n'+WARNING
 
 def telegram(text,image=None,parent=None):
     data=dict(chat_id=os.environ['RADAR_CHAT'])

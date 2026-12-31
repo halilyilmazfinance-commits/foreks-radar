@@ -113,9 +113,6 @@ def draw(r,bars,demo=False):
         label(left+25,1112,title,23,col,True)
         label(left+25,1170,num(r[key]),43,col,True,width=414)
     if news_based:label(50,1258,summary(r),29,WHITE,True,width=1390)
-    elif r.get('bist_sized'):
-        from bist_feed import position
-        label(50,1258,position(r),28,WHITE,True,width=1390)
     label(50,1320,'Destek   '+num(r.get('support',floor)),38,UP,True,width=655)
     label(1450,1320,'Direnç   '+num(r.get('resistance',ceiling)),38,DOWN,True,'rm',655)
     line(50,1370,1450,1370,GRID)
