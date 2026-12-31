@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from cryptography.fernet import Fernet
 from strategy import US, TR_STOCK, SYMBOLS, TERMS, allowed, priority, analyse, levels, deadline
 from publish import telegram,mirror,caption,tp_message,WARNING
+from telegram_panel import Panel
 from chart import draw
 import allocation,metalfeed,evaluation,oversight,factors as context
 from collections import Counter,defaultdict
@@ -43,6 +44,36 @@ def send(r,text,image=None):
         print('Önizleme',r['symbol'],r['term'])
         return
     field='message' if image else 'reply'
+    panel=Panel(db,save)
+    if panel.state:
+        routes=panel.destinations()
+        if not image:
+            parents=r.get('message_groups') or {panel.state['primary']:r['message']}
+            routes=[x for x in routes if type(parents.get(x)) is int and parents[x]>0]
+        if not routes:return
+        r[field]='pending'
+        ledger=r.setdefault(field+'_groups',{})
+        for target in routes:ledger[target]='pending'
+        save()
+        for target in routes:
+            try:
+                membership=panel.call('getChatMember',chat_id=target,user_id=int(os.environ['RADAR_TOKEN'].split(':')[0]))
+                if membership.get('status')!='administrator' or membership.get('user',{}).get('is_bot') is not True or membership.get('can_post_messages') is False:raise ValueError('Yönetici değil')
+                ledger[target]=telegram(text,image,None if image else parents[target],target=target)
+            except Exception as exc:
+                ledger[target]='uncertain'
+                print('Grup teslimi doğrulanamadı',type(exc).__name__)
+            save()
+        delivered=[x for x in ledger.values() if type(x) is int]
+        if delivered:r[field]=delivered[0]
+        if image and delivered and r.get('delayed'):
+            r['cursor']=r['start']=time.time()
+            r['end']=deadline(r['term'],r['start'])
+        if delivered and os.getenv('RADAR_STAGE')=='2' and (image or r.get('x_message')):
+            try:r['x_'+field]=mirror(text,image,r.get('x_message'))
+            except Exception:r['x_error']=field
+        save()
+        return
     r[field]='pending'
     save()
     try:
@@ -320,7 +351,7 @@ def scan_terms(cycle,core):
     return ['Kısa',('Orta','Uzun','3 ay','6 ay')[phase%4]]
 
 def run():
-    if live:
+    if live and not Panel(db,save).state:
         for attempt in range(4):
             try:
                 check_target()
@@ -686,6 +717,8 @@ def run():
                         r['audit7']=v7.audit(r,records)
                         r['exits7']=[] if r.get('delayed') else list(v7.experiments(r))
                     except Exception as exc:print('::warning::V7 analiz',type(exc).__name__)
+                if live and Panel(db,save).state and not Panel(db,save).destinations():
+                    break
                 records.append(r)
                 send(r,caption(r),pic)
                 if r.get('version')==6:
@@ -788,9 +821,13 @@ if __name__=='__main__':
             print('Şifreli kayıt ve yedek doğrulandı.')
         except Exception:
             print('::warning::Yedek doğrulanamadı')
+    if live:
+        try:Panel(db,save).poll()
+        except Exception as exc:print('Panel denetimi',type(exc).__name__)
     if "--backup" in sys.argv and not scan_due(db,time.time()):
         print('Son tarama güncel, yedek tarama gerekmedi.')
         if '--loop' in sys.argv:
             seconds=db.get('scan_start',db.get('heartbeat',0))+150-time.time()
             Path('scan_wait').write_text(str(max(1,min(600,int(seconds)+1))))
     else:run()
+

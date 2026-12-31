@@ -31,7 +31,7 @@ for (( i=0; i<55; i++ )); do
         fi
         if (( failures >= 3 )); then exit 1; fi
         next=$((SECONDS+failures*15))
-        if (( failures == 2 )); then
+        if (( failures == 2 )) && [[ ! -f telegram_panel.py ]]; then
             echo "::warning::İki tarama başarısız. Bu görevde doğrulanmış önceki sürüme geçiliyor."
             git fetch -q --depth=1 origin "$stable"
             fallback=$(mktemp -d)
@@ -49,3 +49,4 @@ for (( i=0; i<55; i++ )); do
         fi
     fi
 done
+

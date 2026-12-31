@@ -57,8 +57,8 @@ def caption(r):
 def tp_message(r):
     return symbol_line(r)+'\n\n✅ TP oldu · '+number(r['tp'],r.get('digits',2))+'\n\n'+WARNING
 
-def telegram(text,image=None,parent=None):
-    data=dict(chat_id=os.environ['RADAR_CHAT'])
+def telegram(text,image=None,parent=None,target=None):
+    data=dict(chat_id=target if target is not None else os.environ['RADAR_CHAT'])
     if parent:
         data['reply_parameters']=json.dumps(dict(message_id=parent,allow_sending_without_reply=False))
     method='sendPhoto' if image else 'sendMessage'
@@ -127,3 +127,4 @@ def mirror(text,image=None,parent=None):
                    json={'query':query,'variables':{'input':data}})
     res.raise_for_status()
     return res.json()['data']['createPost']['post']['id']
+

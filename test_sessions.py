@@ -32,7 +32,7 @@ class SessionTests(TestCase):
             r=record(sign)
             self.assertIsNone(radar.outcome(r,[],close+86400))
             rows=[[opening,100+7*sign,108,91,100,1]]
-            with patch.object(radar,'live',True,create=True),patch.object(radar,'save'),patch.object(radar,'telegram',return_value=90) as reply:
+            with patch.object(radar,'live',True,create=True),patch.object(radar,'db',{},create=True),patch.object(radar,'save'),patch.object(radar,'telegram',return_value=90) as reply:
                 for _ in range(2):radar.follow(r,opening+600,{},dict(AAPL=rows))
                 self.assertEqual(r['result'],'TP')
                 reply.assert_called_once()
