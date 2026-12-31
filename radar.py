@@ -9,7 +9,7 @@ from telegram_panel import Panel
 from chart import draw
 import allocation,metalfeed,evaluation,oversight,factors as context
 from collections import Counter,defaultdict
-import v7,bist_feed
+import v7,bist_feed,reconcile
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
 from strategy import day,verify_plan
@@ -279,6 +279,9 @@ def follow(r,now,quotes,cache=None):
         if not status:status=outcome(r,rows,now,period)
     else:status=outcome(r,rows,now,period)
     if not status:return
+    settle(r,status,now)
+
+def settle(r,status,now):
     r.update(result=status,closed=now)
     if status=='SL':
         r['review']=dict(stop_time=r.get('stop_time',now),entry_mode=r.get('entry_mode'),news=r.get('topic'),
@@ -291,7 +294,28 @@ def follow(r,now,quotes,cache=None):
             r['net_r']=round(r['sign']*(price-r['entry'])/risk-r.get('cost_r',0),5)
     if r.get('shadow'):return
     if status=='TP':
-        send(r,tp_message(r))
+        notify_tp(r)
+
+def notify_tp(r):
+    if r.get('reply') or r.get('shadow') or r.get('result')!='TP':return
+    text=tp_message(r)
+    if r.get('recovered_tp'):
+        text=text.replace('✅ TP oldu','✅ TP oldu (geçmiş fiyatlarla teyit edildi)')
+    send(r,text)
+
+def recheck(now,history):
+    for r,updated in reconcile.check(db,now,market,sessions,bist_feed,v6,history):
+        r.clear()
+        r.update(updated)
+        status=r.get('result')
+        if status=='TP':r['recovered_tp']=True
+        if status in ('TP','SL','Süre doldu'):
+            settle(r,status,r['closed'])
+    # A group may have been paused when TP was confirmed. An uncertain
+    # delivery is never retried blindly, and we only use original parents.
+    for r in db['records']:
+        if r.get('result')=='TP' and not r.get('reply') and not r.get('reply_groups') and type(r.get('message')) is int:
+            notify_tp(r)
 
 def fetch(s):
     try:
@@ -443,6 +467,7 @@ def run():
             print('Takip',type(e).__name__)
             if now>r['end']+7*86400:r.update(result='Belirsiz',closed=now)
     if live:
+        recheck(now,history)
         try:v7.track(db,history,now,outcome)
         except Exception as exc:print('::warning::V7 deneme ölçümü',type(exc).__name__)
     v6.audit(records,quotes,now,history)
@@ -830,4 +855,3 @@ if __name__=='__main__':
             seconds=db.get('scan_start',db.get('heartbeat',0))+150-time.time()
             Path('scan_wait').write_text(str(max(1,min(600,int(seconds)+1))))
     else:run()
-
