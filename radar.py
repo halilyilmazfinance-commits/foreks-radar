@@ -8,7 +8,7 @@ from publish import telegram,mirror,caption,tp_message,WARNING
 from chart import draw
 import allocation,metalfeed,evaluation,oversight,factors as context
 from collections import Counter,defaultdict
-import v7
+import v7,bist_feed
 import v6,macro6,context_v5,recovery,selection
 import market, news, quality, events, sessions, v5, feeds_v5
 from strategy import day,verify_plan
@@ -47,6 +47,9 @@ def send(r,text,image=None):
     save()
     try:
         r[field]=telegram(text,image,None if image else r['message'])
+        if image and r.get('delayed'):
+            r['cursor']=r['start']=time.time()
+            r['end']=deadline(r['term'],r['start'])
     except Exception as exc:
         print('Teslim doğrulanamadı',type(exc).__name__)
         raise SystemExit(1)
@@ -61,9 +64,10 @@ def candidate(s,term,headline,now,quotes,rates,reject=None,tf=None,pool=None):
 
     tf=tf or market.frame(s,term)
     period=market.SECONDS[tf]
-    bars=recovery.candles(s,tf,now,quotes,db)
+    asof=bist_feed.clock(quotes.get(s),now)
+    bars=recovery.candles(s,tf,asof,quotes,db)
     if len(bars)<100:return skip('eksik_mum')
-    if now-bars[-1][0]>period*2.2:return skip('eski_mum')
+    if asof-bars[-1][0]>period*2.2:return skip('eski_mum')
     if any(x[0]>=y[0] for x,y in zip(bars,bars[1:])):return skip('mum_sırası')
     if pool is not None:
         preview=selection.preview(s,term,tf,bars,quotes[s],rates)
@@ -81,7 +85,11 @@ def build_plan(s,term,headline,now,quote,rates,bars,tf,a,skip):
     t,p,_=quote
     unit,digits,fx=market.contract(s,p,rates)
     p=round(p,digits)
-    plan=levels(p,0,a,digits,unit,fx)
+    if s in TR_STOCK:
+        if not 0<a['sign']*(p-a['level'])<1.2*a['atr']:return skip('hedef_stop')
+        plan=bist_feed.size(s,p,a['sign'],a['atr'],fx)
+        if plan:unit=plan.pop('unit')
+    else:plan=levels(p,0,a,digits,unit,fx)
     if not plan:return skip('hedef_stop')
     cost=context.friction(db,s,quote,quality.friction(s,p))
     q=quality.setup(bars,a,plan,cost)
@@ -96,18 +104,20 @@ def build_plan(s,term,headline,now,quote,rates,bars,tf,a,skip):
         'Uzun':('1–2 hafta','2–4 hafta')}[term][ratio>2.5]
     ref='Gold API (örneklenmiş)' if s in market.SPOT else 'Yahoo Finance '+market.source(s)
     return dict(**plan,**a,symbol=s,term=term,eta=eta,news=headline,unit=unit,fx=fx,
-                ref=db["providers"].get(s,ref),tf=tf,quote=t,version=6,bar=bars[-1][0],start=now,end=deadline(term,now),cursor=now),bars
+                delayed=isinstance(quote,bist_feed.Delayed),ref=db["providers"].get(s,ref),tf=tf,quote=t,version=6,bar=bars[-1][0],start=now,end=deadline(term,now),cursor=now),bars
 
 def refresh_entry(r,bars,q,rates,records,now,state=None):
     # Same closed setup only. Never move a target already crossed or reuse a stale quote.
     s=r['symbol']
     if not q:return 'son_fiyat_yok'
-    if not sessions.ready(s,q,now):return 'son_seans_veya_fiyat_eski'
+    if not bist_feed.ready(s,q,now):return 'son_seans_veya_fiyat_eski'
     if q[0]<r['quote']:return 'son_zaman_geriledi'
-    if not 0<=now-r['quote']<=300:return 'ilk_fiyat_eski'
+    if bool(r.get('delayed'))!=isinstance(q,bist_feed.Delayed):return 'veri_modu_değişti'
+    if not bist_feed.current(r,now):return 'ilk_fiyat_eski'
     if r.get('version')!=6:return None if abs(q[1]-r['entry'])<=.1*r['atr'] else 'son_sapma'
     if not min(r['tp'],r['sl'])<q[1]<max(r['tp'],r['sl']):return 'seviye_geçildi'
-    if now-r['bar']>=2*market.SECONDS[r['tf']]:return 'yeni_mum'
+    if bist_feed.clock(q,now)-r['bar']>=2*market.SECONDS[r['tf']]:return 'yeni_mum'
+    if r.get('delayed') and q[1]==r['entry']:r['quote']=q[0]
     if s in (*metalfeed.METALS,'NASDAQ','DAX') and state is not None:
         cost=context.friction(state,s,q,quality.friction(s,q[1]))
         if cost>.18*abs(r['entry']-r['sl']):return 'son_maliyet'
@@ -209,12 +219,33 @@ def follow(r,now,quotes,cache=None):
         period=0
     else:
         if cache is None:cache={}
-        if s not in cache:cache[s]=feeds_v5.attempt(lambda:v6.m1(s,r['cursor'],now))
+        if s not in cache:
+            if r.get('delayed'):
+                def closed_minutes():
+                    t,_,m=market.yahoo(s,'M1')
+                    return [x for x in m if x[0]+60<=min(t,now-900)]
+                cache[s]=feeds_v5.attempt(closed_minutes)
+            else:cache[s]=feeds_v5.attempt(lambda:v6.m1(s,r['cursor'],now))
         if cache[s] is None:raise OSError('M1')
         rows=cache[s]
+        if r.get('delayed'):
+            # Never use the unfinished tail of the 15-minute delayed feed.
+            if now>r['end']+86400 and (not rows or rows[-1][0]+60<r['end']):
+                r.update(result='Belirsiz',closed=now)
+                return
+            now=min(now-900,rows[-1][0]+60) if rows else now-900
+            rows=[x for x in rows if x[0]+60<=now]
+            if not rows and time.time()<r['end']+86400:return
+            if not rows:
+                r.update(result='Belirsiz',closed=time.time())
+                return
         period=60
     if period and rows and any(x[0]>=y[0] for x,y in zip(rows,rows[1:])):
         status='Belirsiz'
+    elif r.get('delayed'):
+        status=bist_feed.activate(r,rows,now)
+        if status=='waiting':return
+        if not status:status=outcome(r,rows,now,period)
     else:status=outcome(r,rows,now,period)
     if not status:return
     r.update(result=status,closed=now)
@@ -222,7 +253,7 @@ def follow(r,now,quotes,cache=None):
         r['review']=dict(stop_time=r.get('stop_time',now),entry_mode=r.get('entry_mode'),news=r.get('topic'),
                          stop_atr=round(abs(r['entry']-r['sl'])/r['atr'],2) if r.get('atr') else None,
                          gap_sl=r.get('stop_exec')!=r['sl'],later_tp=None)
-    if status!='Belirsiz' and 'entry' in r:
+    if status in ('TP','SL','Süre doldu') and 'entry' in r:
         price={'TP':r['tp'],'SL':r.get('stop_exec',r['sl']),'Süre doldu':r.get('last_price')}[status]
         if price is not None:
             risk=abs(r['entry']-r['sl'])
@@ -233,6 +264,8 @@ def follow(r,now,quotes,cache=None):
 
 def fetch(s):
     try:
+        if s in TR_STOCK:
+            return bist_feed.observe(s,db)
         q=feeds_v5.quote(s,db)
         if q and s in ('NASDAQ','DAX'):
             db.setdefault('index_quotes',{}).pop(s,None)
@@ -334,16 +367,30 @@ def run():
     # Neither external news nor derivative APIs touch the Telegram ledger.
     external=ThreadPoolExecutor(3)
     news_job=external.submit(news.scan,cycle)
+    bist_symbols=[s for s in requested if s in TR_STOCK and sessions.session(s,now)]
+    bist_report={}
+    batch_job=external.submit(bist_feed.bulk,bist_symbols if live else [])
     deadline_at=time.monotonic()+65
     def bounded(s):
         if time.monotonic()>=deadline_at:return None
         token=market.budget.set(min(time.monotonic()+18,deadline_at))
+        context_token=bist_feed.scan.set((batch_job,bist_report))
         try:return fetch(s)
-        finally:market.budget.reset(token)
+        finally:
+            bist_feed.scan.reset(context_token)
+            market.budget.reset(token)
     with ThreadPoolExecutor(12) as pool:
-        results=dict(zip(requested,pool.map(bounded,requested)))
+        ordered=sorted(requested,key=lambda s:s in TR_STOCK)
+        tasks={s:pool.submit(bounded,s) for s in ordered}
+        results={s:tasks[s].result() for s in requested}
+    bist_health=bist_feed.summary(bist_symbols,bist_report)
+    db['bist_observations']=bist_report
+    if bist_symbols:
+        print('BIST veri kontrolü',bist_health)
+        if not any(bist_health['durum'].get(k) for k in ('güncel','gecikmeli_fiyat')):
+            print('::warning::BIST için zaman damgası doğrulanmış veri yok.')
     now=time.time()
-    quotes={s:q for s,q in results.items() if q and 0<=now-q[0]<=300 and q[1]>0}
+    quotes={s:q for s,q in results.items() if q and ((0<=now-q[0]<=300 and q[1]>0) or (isinstance(q,bist_feed.Delayed) and bist_feed.ready(s,q,now)))}
     market.archive(db['samples'],db.setdefault('hourly',{}))
     daily=market.reference()
     quotes={s:q for s,q in quotes.items() if market.sane(s,q[1],daily)}
@@ -396,16 +443,16 @@ def run():
         reasons[reason]=reasons.get(reason,0)+1
         by_group[allocation.category(symbol) or 'Genel'][reason]+=1
         print('Eleme',symbol,term,reason)
-    valid={s:q for s,q in quotes.items() if sessions.ready(s,q,now)}
+    valid={s:q for s,q in quotes.items() if bist_feed.ready(s,q,now)}
     quotes={s:q for s,q in valid.items() if q[0]>seen.get(s,0)}
     for s in group:
         if s not in quotes:
             reject(s,'-', 'seans_kapalı' if not sessions.session(s,now) else
-                   'tekrar' if s in valid else 'fiyat_yok' if not results[s] else 'fiyat_geçersiz')
+                   'tekrar' if s in valid else (bist_report.get(s,{}).get('status','süre') if s in TR_STOCK else 'fiyat_yok') if not results[s] else 'fiyat_geçersiz')
 
     seen.update({s:q[0] for s,q in quotes.items()})
     print('Kaynaklar', {s:db['providers'].get(s) for s in quotes})
-    print('Güncel fiyat sayısı',len(quotes),'Haber kaynakları',active,flush=True)
+    print('Analize alınan fiyat sayısı',len(quotes),'Haber kaynakları',active,flush=True)
     ranked=[]
     plans={}
     continuation=[]
@@ -436,7 +483,10 @@ def run():
     scanning=[] if gate else [(s,False) for s in quotes]+[(s,True) for s in quotes if s in deep]
     for s,detailed in scanning:
         if time.time()-started>(225 if wide else 125):reject(s,'-','süre');break
-        if not sessions.ready(s,quotes[s],time.time()):reject(s,'-','gecikmiş_fiyat');continue
+        if not bist_feed.ready(s,quotes[s],time.time()):reject(s,'-','gecikmiş_fiyat');continue
+        if s in TR_STOCK and not sessions.ready('USDTRY',valid.get('USDTRY'),time.time()):
+            reject(s,'-','eski_dönüşüm_kuru')
+            continue
         available=allocation.available(records,s,now,lists)
         if not available and detailed:continue
         if not available:reject(s,'-','ürün_kotası')
@@ -480,13 +530,13 @@ def run():
             if duplicate(records):reject(s,term,"aynı_mum");continue
             if r.get('version')==6:
                 if s not in axes:
-                    axes[s]=v6.trends(s,quotes,db,now)
+                    axes[s]=v6.trends(s,quotes,db,bist_feed.clock(quotes[s],now))
                 r['axes']=axes[s]
                 r['entry_mode']=v6.align(r)
                 if macro:r['macro']={k:v for k,v in macro.items() if k!='prices'}
             signals=feeds_v5.drivers(s,quotes,factors,now)
             risk=v5.penalty(s,r['sign'],pool_quotes,records)
-            n=v5.score(r,view,signals,risk,sessions.ready(s,quotes[s],time.time()))
+            n=v5.score(r,view,signals,risk,bist_feed.ready(s,quotes[s],time.time()))
             print('Puan',s,term,tf,n,r['grade'],'kırılım',r['baseline'])
             counts[r['grade']]=counts.get(r['grade'],0)+1
             selection.record(plans,r)
@@ -531,8 +581,8 @@ def run():
     comparison=dict(plans)
     for item in continuation:comparison[item['symbol'],'trend']=item
     real=evaluation.distinct({k:p for k,p in comparison.items()
-        if sessions.ready(p['symbol'],valid.get(p['symbol']),time.time()) and
-        time.time()-p['bar']<2*market.SECONDS[p['tf']]})
+        if bist_feed.ready(p['symbol'],valid.get(p['symbol']),time.time()) and
+        bist_feed.clock(valid[p['symbol']],time.time())-p['bar']<2*market.SECONDS[p['tf']]})
     ranked=list(evaluation.finalists(ranked))
     shortlist={'unique':len(real),'shortage':len(real)<20,'checked':len(examined),'plans':len(plans),'scored':sum(counts.values()),'eligible':len(ranked)}
 
@@ -542,7 +592,7 @@ def run():
     if live:
         for item in sorted(continuation,key=lambda x:-x['score']):
             if item['score']<70:break
-            if not sessions.ready(item['symbol'],valid[item['symbol']],time.time()):continue
+            if not bist_feed.ready(item['symbol'],valid[item['symbol']],time.time()):continue
             if not allowed(trends,item['symbol'],item['term'],now):continue
             if any(x.get('bar')==item['bar'] and x['symbol']==item['symbol'] for x in trends):continue
             shadow.append(item)
@@ -555,11 +605,11 @@ def run():
         if not live:break
         if not allowed(challenger,x['symbol'],x['term'],now) or not quality.portfolio(challenger,x['symbol'],x['sign'],now,valid):continue
         if not allocation.available(challenger,x['symbol'],now,lists):continue
-        if not sessions.ready(x['symbol'],valid.get(x['symbol']),time.time()):continue
+        if not bist_feed.ready(x['symbol'],valid.get(x['symbol']),time.time()):continue
         fresh=fetch(x['symbol'])
         at=time.time()
-        if not sessions.ready(x['symbol'],fresh,at) or fresh[0]<x['quote'] or abs(fresh[1]-x['entry'])>.1*x['atr']:continue
-        if at-x['bar']>=market.SECONDS[x['tf']]*2 or events.blocked(calendar,at):continue
+        if not bist_feed.ready(x['symbol'],fresh,at) or fresh[0]<x['quote'] or abs(fresh[1]-x['entry'])>.1*x['atr']:continue
+        if bist_feed.clock(fresh,at)-x['bar']>=market.SECONDS[x['tf']]*2 or events.blocked(calendar,at):continue
         if not market.sane(x['symbol'],fresh[1],daily) or not verify_plan(x):continue
         if not min(x['sl'],x['tp'])<fresh[1]<max(x['sl'],x['tp']):continue
         latest_cost=context.friction(db,x['symbol'],fresh,quality.friction(x['symbol'],fresh[1]))/abs(x['entry']-x['sl'])
@@ -569,7 +619,7 @@ def run():
         score=x['comparison']['score']
         if score<selection.FLOOR or x['comparison']['blocked']:continue
         cur=market.conversion_symbol(x['symbol'])
-        if cur and not sessions.ready(cur,valid.get(cur),at):continue
+        if cur and not bist_feed.ready(cur,valid.get(cur),at):continue
         shadow.append(dict(x,lab='Alternatif puan',validation=1,category=allocation.category(x['symbol']),shadow=True,score=score,grade=v5.grade(score),original_score=x['score'],
                            start=at,cursor=at,end=deadline(x['term'],at)))
         break
@@ -577,7 +627,7 @@ def run():
     if trial and not events.blocked(calendar,time.time()):
         r=trial[1]
         fresh=fetch(r['symbol'])
-        if sessions.ready(r['symbol'],fresh,time.time()) and market.sane(r['symbol'],fresh[1],daily) and fresh[0]>=r['quote'] and abs(fresh[1]-r['entry'])<=.1*r['atr']:
+        if bist_feed.ready(r['symbol'],fresh,time.time()) and market.sane(r['symbol'],fresh[1],daily) and fresh[0]>=r['quote'] and abs(fresh[1]-r['entry'])<=.1*r['atr']:
             r['start']=r['cursor']=time.time()
             r['end']=deadline(r['term'],r['start'])
             shadow.append(r)
@@ -601,13 +651,13 @@ def run():
                 reject(r['symbol'],r['term'],'lot_tutarı')
                 continue
             currency=market.conversion_symbol(r['symbol'])
-            if currency and not sessions.ready(currency,valid.get(currency),check):
+            if currency and not bist_feed.ready(currency,valid.get(currency),check):
                 reject(r['symbol'],r['term'],'eski_dönüşüm_kuru')
                 continue
         checked.append((selection.order(r,records,check),r,bars,q))
     for _,r,bars,q in sorted(checked,key=lambda x:x[0],reverse=True):
         check=time.time()
-        if not sessions.ready(r['symbol'],q,check) or check-r['quote']>300:continue
+        if not bist_feed.ready(r['symbol'],q,check) or not bist_feed.current(r,check):continue
         if not events.blocked(calendar,check):
             r['pool_size']=len(real)
             r['start']=r['cursor']=time.time()
@@ -616,7 +666,7 @@ def run():
             pic=recovery.picture(draw,r,bars)
             if not pic:reject(r['symbol'],r['term'],'görsel');continue
             check=time.time()
-            if (sessions.ready(r['symbol'],q,check) and not events.blocked(calendar,check)
+            if (bist_feed.ready(r['symbol'],q,check) and not events.blocked(calendar,check)
                     and not macro6.context(r['symbol'],macros,check,{})[0]
                     and allocation.available(records,r['symbol'],check,lists)
                     and allowed(records,r['symbol'],r['term'],check)):
@@ -624,17 +674,17 @@ def run():
                 r['start']=r['cursor']=check
                 r['end']=deadline(r['term'],check)
                 if r.get('version')==6:
-                    if check-r['bar']>=2*market.SECONDS[r['tf']] or check-r['quote']>300:
+                    if bist_feed.clock(q,check)-r['bar']>=2*market.SECONDS[r['tf']] or not bist_feed.current(r,check):
                         reject(r['symbol'],r['term'],'görsel_sonrası_süre')
                         continue
                     currency=market.conversion_symbol(r['symbol'])
-                    if currency and not sessions.ready(currency,valid.get(currency),check):continue
+                    if currency and not bist_feed.ready(currency,valid.get(currency),check):continue
                     if not verify_plan(r):continue
-                    print('1 lot USD kontrolü',r['symbol'],r['gain'],r['loss'])
+                    print('Pozisyon USD kontrolü',r['symbol'],r['gain'],r['loss'])
                 if live:
                     try:
                         r['audit7']=v7.audit(r,records)
-                        r['exits7']=list(v7.experiments(r))
+                        r['exits7']=[] if r.get('delayed') else list(v7.experiments(r))
                     except Exception as exc:print('::warning::V7 analiz',type(exc).__name__)
                 records.append(r)
                 send(r,caption(r),pic)
@@ -677,6 +727,7 @@ def run():
     db['heartbeat']=time.time()
     db['health']={'selection':shortlist,'rejections':reasons,'lag_seconds':lag,'fresh':len(quotes),'news':len(active),'grades':counts,
                   'pending':sum('pending' in (r.get('reply'),r.get('message')) for r in records)}
+    db['health']['bist']=bist_health
     db['health']['watch']=len(db.get('watch',[]))
     db['health']['calendar_events']=len(macros)
     db['health']['source_coverage']={s:len(db['hourly'].get(s,[])) for s in ('XAUUSD','XAGUSD')}
@@ -706,7 +757,8 @@ def run():
         print('V7 tarama tamamlandı',db['health'].get('reason7','—'))
     if live and os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as fh:
-            print('### V7 •',today,'TSİ','\n\n',len(quotes),'güncel fiyat •',len(active),'haber akışı •',lag,'sn tarama arası',file=fh)
+            print('### V7 •',today,'TSİ','\n\n',len(quotes),'analiz fiyatı •',len(active),'haber akışı •',lag,'sn tarama arası',file=fh)
+            print('BIST veri kontrolü',bist_health,file=fh)
             print('Seçim',shortlist,file=fh)
             print('Puanlar',counts,'Eleme',reasons,file=fh)
             print('Günlük tarama',reports[today]['scans'],'· gecikme',reports[today]['delays'],

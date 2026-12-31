@@ -31,7 +31,13 @@ def preview(symbol,term,tf,bars,q,rates):
     boundary=(max(b[2] for b in bars[-20:]) if sign>0 else min(b[3] for b in bars[-20:]))
     entry=round(boundary+sign*max(.1*atr,10**-digits),digits)
     if sign*(entry-price)<=0:return
-    plan=levels(entry,0,dict(sign=sign,level=boundary,atr=atr),digits,unit,fx)
+    if symbol in market.TR_STOCK:
+        from bist_feed import size,tick
+        step=tick(round(entry*100))
+        entry=round(round(entry*100/step)*step/100,2)
+        if sign*(entry-boundary)<=0:return
+        plan=size(symbol,entry,sign,atr,fx)
+    else:plan=levels(entry,0,dict(sign=sign,level=boundary,atr=atr),digits,unit,fx)
     if not plan:return
     cost=quality.friction(symbol,price)/abs(entry-plan['sl'])
     return dict(symbol=symbol,term=term,tf=tf,bar=bars[-1][0],sign=sign,entry=entry,

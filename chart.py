@@ -36,6 +36,9 @@ def draw(r,bars,demo=False):
     scale='%m/%Y' if tf in ('W1','MN1') else '%d.%m.%y' if tf=='D1' else '%d.%m  %H:%M'
     news_based=bool(r.get('source_url') and r.get('event'))
     label(52,48,('ÖRNEK  •  ' if demo else '')+('HABER ANALİZİ' if news_based else 'TEKNİK ANALİZ'),26,GOLD,True)
+    if r.get('delayed'):
+        from bist_feed import label as delay_label
+        label(1450,48,delay_label(r),27,GOLD,True,'rm',940)
     label(50,127,r['symbol'],64,WHITE,True,width=390)
     pen.rounded_rectangle((472,86,735,165),16,'#113b37' if d==1 else '#422637')
     label(496,125,'BUY' if d==1 else 'SELL',43,color,True)
@@ -110,6 +113,9 @@ def draw(r,bars,demo=False):
         label(left+25,1112,title,23,col,True)
         label(left+25,1170,num(r[key]),43,col,True,width=414)
     if news_based:label(50,1258,summary(r),29,WHITE,True,width=1390)
+    elif r.get('bist_sized'):
+        from bist_feed import position
+        label(50,1258,position(r),28,WHITE,True,width=1390)
     label(50,1320,'Destek   '+num(r.get('support',floor)),38,UP,True,width=655)
     label(1450,1320,'Direnç   '+num(r.get('resistance',ceiling)),38,DOWN,True,'rm',655)
     line(50,1370,1450,1370,GRID)

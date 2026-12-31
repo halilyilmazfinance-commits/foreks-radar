@@ -116,6 +116,9 @@ def levels(entry,spread,setup,digits,unit,fx,minimum=0):
     return plan
 
 def verify_plan(r):
+    if r.get('bist_sized'):
+        from bist_feed import verify
+        return verify(r)
     expected=fixed_plan(r['entry'],r['sign'],r['digits'],r['unit'],r['fx'])
     return bool(expected and all(r.get(k)==v for k,v in expected.items()))
 

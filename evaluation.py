@@ -113,7 +113,11 @@ def continuation(s,b,quote,rates,now):
     price=quote[1]
     if abs(price-c[-1])>.4*atr or not 0<d*(price-ema[-1])<2.5*atr:return
     u,digits,fx=market.contract(s,price,rates)
-    plan=strategy.fixed_plan(round(price,digits),d,digits,u,fx)
+    if s in market.TR_STOCK:
+        from bist_feed import size
+        plan=size(s,round(price,digits),d,atr,fx)
+        if plan:u=plan.pop('unit')
+    else:plan=strategy.fixed_plan(round(price,digits),d,digits,u,fx)
     if not plan:return
     cost=quality.friction(s,price)/abs(plan['entry']-plan['sl'])
     if cost>.18:return

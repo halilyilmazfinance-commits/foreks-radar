@@ -81,7 +81,7 @@ def candles(s,tf,now,quotes,db):
             b=resample(data,market.SECONDS.get(lower,60),period,now)[-150:]
             if usable(b):
                 print('Yedek grafik',s,tf,lower)
-                if tf=='M15':quotes[s]=(*quotes[s][:2],b)
+                if tf=='M15' and type(quotes[s]) is tuple:quotes[s]=(*quotes[s][:2],b)
                 return b
         except (OSError,ValueError,TypeError,KeyError,IndexError):continue
     return base
@@ -103,6 +103,9 @@ def picture(draw,r,bars):
             digits=r.get('digits',2)
             if 'support' in r and 'resistance' in r:
                 pen.text((50,575),'Destek '+number(r['support'],digits)+'       Direnç '+number(r['resistance'],digits),font=font)
+            if r.get('delayed'):
+                from bist_feed import label
+                pen.text((50,620),label(r),font=ImageFont.load_default(size=22))
             pen.text((50,665),WARNING,font=font)
             prices=[x[4] for x in bars[-60:]] if mode=='line' else []
             levels=[r[k] for k in ('entry','tp','sl')]
