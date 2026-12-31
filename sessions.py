@@ -46,6 +46,39 @@ def session(s,t):
         pair = window(venue(s),date)
         if pair and pair[0] <= t < pair[1]: return pair
 
+def equity_end(venue_name, start, days):
+    """Count full-session equivalents using the exchange's actual UTC windows."""
+    remaining = days * {'XIST':28800, 'XNYS':23400}[venue_name]
+    first = datetime.fromtimestamp(start,timezone.utc).date()
+    for offset in range(45):
+        pair = window(venue_name,first+offset*DAY)
+        if not pair:continue
+        a,b=pair
+        a=max(start,a)
+        if b<=a:continue
+        if remaining<=b-a:return a+remaining
+        remaining-=b-a
+    raise ValueError('Eksik hisse seans takvimi')
+
+def equity_plan(r):
+    """Keep analysis timeframe and quota category separate from holding time."""
+    s=r['symbol']
+    if s not in US and s not in TR_STOCK:return
+    if r['term'] in ('3 ay','6 ay'):return
+    name=venue(s)
+    ranges=r.get('comparison',{}).get('ranges') or {}
+    typical=next((ranges.get(k) for k in ('20','60','120') if ranges.get(k,0)>0),None)
+    if not typical:
+        # Scale intraday ATR to a normal session when daily history is missing.
+        from market import SECONDS
+        seconds=28800 if name=='XIST' else 23400
+        typical=r['atr']*max(1,seconds/SECONDS[r['tf']])**.5
+    if not isfinite(typical) or typical<=0:raise ValueError('Geçersiz oynaklık')
+    distance=abs(r['tp']-r['entry'])/typical
+    days=1 if distance<=1 else 3 if distance<=3**.5 else 5
+    r.update(equity_venue=name,holding_days=days,eta=f'{days} işlem günü',
+             end=equity_end(name,r['start'],days))
+
 def ready(s,q,now):
     if not q:return False
     if s.endswith('-USD'):return 0<=now-q[0]<=300 and isfinite(q[1]) and q[1]>0

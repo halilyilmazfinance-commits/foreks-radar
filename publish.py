@@ -10,6 +10,9 @@ def stars(score):
     return 3 if score>=90 else 2 if score>=80 else 1 if score>=70 else 0
 
 def horizon(r):
+    if r.get('holding_days'):
+        days=r['holding_days']
+        return {1:'Kısa',3:'Orta',5:'Uzun'}[days]+f' ({days} işlem günü)'
     term=r['term']
     if term in ('3 ay','6 ay'):return term+'lık'
     eta=r.get('eta','')
@@ -46,6 +49,13 @@ def caption(r):
     body=(symbol_line(r)+'\n\n⏳ Vade: '+horizon(r)+
           f"\n\n🎯 Giriş: {price('entry')}\n🟢 TP: {price('tp')}\n🔴 SL: {price('sl')}"+
           f"\n\n🏆 İşlem Kalitesi: {score}/100 "+'⭐'*stars(score)+'\n\n')
+    if r.get('holding_days'):
+        from datetime import datetime
+        from strategy import TR
+        stamp=datetime.fromtimestamp(r['end'],TR).strftime('%d.%m.%Y %H:%M')
+        extra='\n📅 Tahmini bitiş: '+stamp+' TSİ'
+        if r.get('delayed'):extra+='\nGiriş gecikirse bitiş de kayar.'
+        body=body.replace('\n\n🎯',extra+'\n\n🎯',1)
     if r.get('delayed'):
         from bist_feed import label
         body=body.replace('\n',' · '+label(r)+'\n',1)
@@ -127,4 +137,3 @@ def mirror(text,image=None,parent=None):
                    json={'query':query,'variables':{'input':data}})
     res.raise_for_status()
     return res.json()['data']['createPost']['post']['id']
-

@@ -14,6 +14,48 @@ def record(sign=1):
                 start=close-600,cursor=close,end=close+3600,message=77,gain=500)
 
 class SessionTests(TestCase):
+    def test_equity_windows(self):
+        for name,start,days,end in [
+            ('XNYS','2026-12-18T20:45',1,'2026-12-21T20:45'),
+            ('XNYS','2026-12-24T14:30',1,'2026-12-28T17:30'),
+            ('XNYS','2026-12-31T20:45',1,'2027-01-04T20:45'),
+            ('XNYS','2026-03-06T20:45',1,'2026-03-09T19:45'),
+            ('XIST','2026-10-28T07:00',1,'2026-10-30T12:30'),
+            ('XIST','2026-12-31T14:45',3,'2027-01-06T14:45'),
+            ('XIST','2026-12-18T14:45',5,'2026-12-25T14:45'),
+            ('XIST','2026-12-18T07:00',1,'2026-12-18T15:00')]:
+            with self.subTest(name=name,start=start):
+                self.assertEqual(sessions.equity_end(name,utc(start),days),utc(end))
+
+    def test_equity_horizon(self):
+        import publish
+        for target,days in [(101,1),(101.5,3),(102,5),(98,5)]:
+            r=dict(symbol='AAPL',term='Kısa',start=close-900,entry=100,tp=target,
+                   comparison={'ranges':{'20':1}},sign=1,sl=99,digits=2)
+            sessions.equity_plan(r)
+            self.assertEqual(r['holding_days'],days)
+            self.assertIn(str(days)+' işlem günü',publish.caption(r))
+            self.assertIn('Tahmini bitiş:',publish.caption(r))
+        for s,term in [('NASDAQ','Kısa'),('XAUUSD','Orta'),('AAPL','3 ay'),('THYAO','6 ay')]:
+            r=dict(symbol=s,term=term,end=42)
+            sessions.equity_plan(r)
+            self.assertEqual(r['end'],42)
+            self.assertNotIn('holding_days',r)
+
+    def test_delayed_equity_activation(self):
+        import bist_feed
+        start=utc('2026-12-18T14:59')+45
+        t=utc('2026-12-21T07:00')
+        r=dict(symbol='THYAO',term='Kısa',delayed=True,start=start,cursor=start,
+               entry=100,tp=102,sl=98,atr=1,tf='M15')
+        sessions.equity_plan(r)
+        self.assertIsNone(bist_feed.activate(r,[[t,100,101,99,100,1]],t+60))
+        self.assertEqual(r['end'],utc('2026-12-22T07:01'))
+
+    def test_equity_expiry_at_close(self):
+        r=record()
+        r.update(holding_days=1,end=close,last_time=close)
+        self.assertEqual(radar.outcome(r,[[opening,106,109,104,108,1]],opening+60),'Süre doldu')
     def test_ready(self):
         for symbol,v,expected in [
             ('AAPL','2026-12-25T15:00',False),('AAPL','2026-12-24T19:00',False),

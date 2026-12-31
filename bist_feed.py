@@ -137,12 +137,17 @@ def activate(r,rows,until):
     for t,o,h,l,c,v in rows:
         if t<cursor or t+60>min(until,r['end']):continue
         if not sessions.session(r['symbol'],t):continue
-        if t-cursor>=60 and not sessions.reopening(r['symbol'],cursor,t,60):return 'Belirsiz'
+        if t-cursor>=60 and not sessions.reopening(r['symbol'],cursor,t,60):
+            pair=sessions.session(r['symbol'],cursor)
+            if not (r.get('holding_days') and pair and pair[1]-cursor<60
+                    and sessions.next_open(r['symbol'],cursor)==t):return 'Belirsiz'
         if not 0<l<=min(o,c)<=max(o,c)<=h or not math.isfinite(h):return 'Belirsiz'
         cursor=r['cursor']=t+60
         if l<=r['entry']<=h:
             if h>=max(r['tp'],r['sl']) or l<=min(r['tp'],r['sl']):return 'Belirsiz'
             r['activated']=t+60
+            if r.get('holding_days'):
+                r['end']=sessions.equity_end(r['equity_venue'],r['activated'],r['holding_days'])
             return
     if until>=r['end']:return 'Giriş gerçekleşmedi'
     return 'waiting'

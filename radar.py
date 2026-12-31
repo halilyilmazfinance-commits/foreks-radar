@@ -68,7 +68,7 @@ def send(r,text,image=None):
         if delivered:r[field]=delivered[0]
         if image and delivered and r.get('delayed'):
             r['cursor']=r['start']=time.time()
-            r['end']=deadline(r['term'],r['start'])
+            if not r.get('holding_days'):r['end']=deadline(r['term'],r['start'])
         if delivered and os.getenv('RADAR_STAGE')=='2' and (image or r.get('x_message')):
             try:r['x_'+field]=mirror(text,image,r.get('x_message'))
             except Exception:r['x_error']=field
@@ -80,7 +80,7 @@ def send(r,text,image=None):
         r[field]=telegram(text,image,None if image else r['message'])
         if image and r.get('delayed'):
             r['cursor']=r['start']=time.time()
-            r['end']=deadline(r['term'],r['start'])
+            if not r.get('holding_days'):r['end']=deadline(r['term'],r['start'])
     except Exception as exc:
         print('Teslim doğrulanamadı',type(exc).__name__)
         raise SystemExit(1)
@@ -184,11 +184,12 @@ def outcome(r,rows,now,period=60):
     tolerance=0 if period else (60 if r.get("version")==6 else 2700)
     # When the horizon falls in a closure, inspect only the next opening print.
     reopen_at=None
-    if now>=end and not sessions.session(symbol,end):
+    if now>=end and not r.get('holding_days') and not sessions.session(symbol,end):
         reopen_at=sessions.next_open(symbol,end)
     for t,o,h,l,c,v in rows:
         if t+period<=r['cursor']:continue
         if t+period>now:break
+        if r.get('holding_days') and t>=end:break
         if t>end and not reopen_at:break
         if t>=946684800 and not sessions.session(symbol,t):continue
         if not all(isfinite(x) for x in (o,h,l,c)) or not 0<l<=min(o,c)<=max(o,c)<=h:
@@ -719,6 +720,10 @@ def run():
             r['start']=r['cursor']=time.time()
             r['end']=deadline(r['term'],r['start'])
             r['ref']=db['providers'][r['symbol']]
+            try:sessions.equity_plan(r)
+            except (ValueError,KeyError,OverflowError):
+                reject(r['symbol'],r['term'],'hisse_vadesi')
+                continue
             pic=recovery.picture(draw,r,bars)
             if not pic:reject(r['symbol'],r['term'],'görsel');continue
             check=time.time()
@@ -728,7 +733,9 @@ def run():
                     and allowed(records,r['symbol'],r['term'],check)):
                 r['category']=allocation.category(r['symbol'])
                 r['start']=r['cursor']=check
-                r['end']=deadline(r['term'],check)
+                if r.get('holding_days'):
+                    r['end']=sessions.equity_end(r['equity_venue'],check,r['holding_days'])
+                else:r['end']=deadline(r['term'],check)
                 if r.get('version')==6:
                     if bist_feed.clock(q,check)-r['bar']>=2*market.SECONDS[r['tf']] or not bist_feed.current(r,check):
                         reject(r['symbol'],r['term'],'görsel_sonrası_süre')
