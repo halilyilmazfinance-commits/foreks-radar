@@ -1,7 +1,7 @@
 """Bounded fallbacks. Never treat cached closes as live quotes."""
 from math import isfinite
 import time
-import market
+import market,reserve_feed
 
 def fresh(q,now):
     return bool(q and isfinite(q[1]) and q[1]>0 and 0<=now-q[0]<=300)
@@ -17,6 +17,8 @@ def alternate(s,now):
         if closed and fresh((closed[-1][0],closed[-1][4]),now):
             return (closed[-1][0],closed[-1][4],[]),'Dukascopy BID M1'
     else:
+        compact=reserve_feed.limited(lambda:market._chart(s,'M15','query2',compact=True))
+        if compact and fresh(compact,time.time()):return compact,'Yahoo '+market.source(s)+' 5d'
         for tf in ('M1','M5','H1'):
             try:q=market.yahoo(s,tf)
             except (OSError,ValueError,TypeError,IndexError,KeyError):continue
@@ -59,6 +61,9 @@ def candles(s,tf,now,quotes,db):
                 b=sorted(merged.values())[-150:]
                 if usable(b):return b
         return base
+    if s.endswith('-USD') and s in quotes:
+        extra=reserve_feed.crypto_bars(s,tf,now,quotes[s][1])
+        if usable(extra):return extra
     if tf=='D1':
         # Rebuild only complete UTC days. Never stretch a bad high/low to fit.
         for key,host in [('D1','query2'),('H1_6M','query1'),('H1_1Y','query2')]:

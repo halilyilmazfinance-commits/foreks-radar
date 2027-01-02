@@ -5,7 +5,7 @@ from email.utils import parsedate_to_datetime
 from collections import Counter
 from statistics import median
 from contextvars import ContextVar
-import market,sessions
+import market,sessions,reserve_feed
 from strategy import TR,TR_STOCK
 
 scan=ContextVar('bist_scan',default=None)
@@ -76,16 +76,26 @@ def observe(s,db):
     best=None
     for host in ('query1','query2'):
         try:
-            q=market._chart(s,'M15',host)
+            q=reserve_feed.limited(lambda:market._chart(s,'M15',host),3)
             t,p,rows=q
             if not (math.isfinite(t) and math.isfinite(p) and p>0 and t<=time.time()):continue
             if best is None or t>best[0]:best=q
             if time.time()-t<=1200 and rows:break
         except (OSError,ValueError,TypeError,KeyError,IndexError):continue
+    provider='Yahoo '+market.source(s)
+    if not best or time.time()-best[0]>1200:
+        q=reserve_feed.limited(lambda:market._chart(s,'M15','query1',compact=True))
+        if q and reserve_feed.valid(q[0],q[1],1200):
+            best=q
+        else:
+            q,name=reserve_feed.quote(s,age=1200)
+            if q:
+                best=(*q[:2],best[2] if best else [])
+                provider=name
     now=time.time()
     if best and sessions.ready(s,best,now):
         info.update(status='güncel',age=int(now-best[0]))
-        db['providers'][s]='Yahoo '+market.source(s)
+        db['providers'][s]=provider
         return best
     other=ctx[0].result().get(s) if ctx else None
     def usable(x):
@@ -98,7 +108,6 @@ def observe(s,db):
         return
     if usable(best):
         t,p,rows=best
-        provider='Yahoo '+market.source(s)
         if usable(other) and abs(other[0]-t)<=90:
             if abs(other[1]/p-1)>.005:
                 info.update(status='fiyat_uyuşmazlığı')

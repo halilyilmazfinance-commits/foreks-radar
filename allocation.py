@@ -84,8 +84,12 @@ def coins():
         data=json.loads(get('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=50&page=1'))
         return ranked_symbols(data,'market_cap_rank')
     except (OSError,ValueError,TypeError,KeyError):
-        data=json.loads(get('https://api.coinlore.net/api/tickers/?start=0&limit=50'))['data']
-        return ranked_symbols(data,'rank')
+        try:
+            data=json.loads(get('https://api.coinlore.net/api/tickers/?start=0&limit=50'))['data']
+            return ranked_symbols(data,'rank')
+        except (OSError,ValueError,TypeError,KeyError):
+            data=json.loads(get('https://api.coinpaprika.com/v1/tickers?quotes=USD'))
+            return ranked_symbols(data[:50],'rank')
 
 SIZES={'BIST100':100,'Nasdaq30':30,'Crypto25':50}
 def refresh(db,now):

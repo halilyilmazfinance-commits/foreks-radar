@@ -40,10 +40,17 @@ def yahoo(s,tf):
                 continue
             return result
         except (OSError,ValueError,KeyError,TypeError,IndexError):
-            if host=='query2':raise
+            if host=='query2':
+                from reserve_feed import limited
+                q=limited(lambda:_chart(s,tf,'query1',compact=True))
+                if q and q[2]:return q
+                raise
 
-def _chart(s,tf,host):
+def _chart(s,tf,host,compact=False):
     iv,span=FRAMES[tf]
+    if compact:
+        span={'M1':'5d','M5':'1mo','M15':'5d','M30':'5d','H1':'3mo','H4':'6mo',
+              'D1':'2y','W1':'10y','MN1':'max'}.get(tf,'3mo')
     url='https://'+host+'.finance.yahoo.com/v8/finance/chart/'+urllib.parse.quote(source(s),safe='=')+'?range='+span+'&interval='+iv
     data=read(url)['chart']['result'][0]
     meta=data['meta']
@@ -176,6 +183,17 @@ def reference():
         if data['base']=='USD' and 0<=(date.today()-date.fromisoformat(data['date'])).days<=4:
             return dict(data['rates'],USD=1.)
     except (OSError,ValueError,KeyError,TypeError):pass
+    # ECB reference data only for a daily sanity check, never an entry price.
+    from xml.etree import ElementTree as ET
+    try:
+        with urllib.request.urlopen('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml',timeout=3) as response:
+            root=ET.fromstring(response.read(80000))
+        cube=next(node for node in root.iter() if 'time' in node.attrib)
+        if 0<=(date.today()-date.fromisoformat(cube.attrib['time'])).days<=4:
+            rates={x.attrib['currency']:float(x.attrib['rate']) for x in cube}
+            rates['EUR']=1
+            if rates['USD']>0:return {k:v/rates['USD'] for k,v in rates.items() if 0<v<1e9}
+    except (OSError,ValueError,TypeError,KeyError,StopIteration,ET.ParseError):pass
     return {}
 
 def sane(s,p,ref):

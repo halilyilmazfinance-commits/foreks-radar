@@ -3,7 +3,7 @@ import time,struct,lzma,urllib.request,urllib.parse
 from datetime import datetime,timezone
 from math import isfinite
 from concurrent.futures import ThreadPoolExecutor
-import market,quality,recovery
+import market,quality,recovery,reserve_feed
 from strategy import US,TR_STOCK
 
 def attempt(fn):
@@ -26,11 +26,11 @@ def quote(s,db):
     spot=s in market.SPOT
     samples=db['samples'].get(s,[])
     # Stage new observations separately until cross-checks have passed.
-    q=attempt(lambda:market.spot(s,{}) if spot else market.yahoo(s,'M15'))
+    q=reserve_feed.limited(lambda:market.spot(s,{}) if spot else market.yahoo(s,'M15'),4.5)
     # Quote freshness and closed candle freshness are independent.
     chart=q[2] if q and not spot else []
-    if q and not (0<=time.time()-q[0]<=300 and isfinite(q[1]) and q[1]>0):q=None
-    cross=attempt(lambda:swiss(s)) if spot or (len(s)==6 and s not in market.TICKERS and s not in US+TR_STOCK) else None
+    if q and not reserve_feed.valid(q[0],q[1]):q=None
+    cross=reserve_feed.limited(lambda:swiss(s)) if spot or (len(s)==6 and not s.endswith('-USD') and s not in market.TICKERS and s not in US+TR_STOCK) else None
     if cross and q and abs(cross[1]/q[1]-1)>(.003 if spot else .0015):
         print('Fiyat uyuşmazlığı',s)
         return
@@ -40,15 +40,19 @@ def quote(s,db):
             q=(*cross,[])
             source='Swissquote'
         else:
-            q,source=recovery.alternate(s,time.time())
+            reference=next((b[4] for b in reversed(chart) if 0<=time.time()-b[0]<=1800 and b[4]>0),None)
+            q,source=reserve_feed.quote(s,reference=reference)
+            if not q:q,source=recovery.alternate(s,time.time())
             if not q:return
         bars=[] if spot else db.get('fallback_bars',{}).get(s,[])
-        closed=[b for b in chart if b[0]+900<=time.time()]
+        closed=[b for b in (q[2] or chart) if not spot and b[0]+900<=time.time()]
         if closed and (not bars or closed[-1][0]>=bars[-1][0]):
             bars=closed[-150:]
             db.setdefault('fallback_bars',{})[s]=bars
         q=(*q[:2],bars)
     t,p,bars=q
+    if s.endswith('-USD') and (len(bars)<100 or time.time()-bars[-1][0]>=1800):
+        bars=reserve_feed.crypto_bars(s,'M15',time.time(),p) or bars
     if spot:
         if samples and t<samples[-1][0]:return
         if samples and t-samples[-1][0]<1200 and abs(p/samples[-1][4]-1)>.012 and not (cross and source!='Swissquote'):return
@@ -106,7 +110,12 @@ def warm(db,now):
     print('H1 geçmişi',{s:len(db['hourly'][s]) for s in ('XAUUSD','XAGUSD')})
 
 def change(key,now):
-    url='https://query1.finance.yahoo.com/v8/finance/chart/'+urllib.parse.quote(key,safe='=')+'?range=5d&interval=15m'
+    for host in ('query1','query2'):
+        result=reserve_feed.limited(lambda:_change(key,now,host))
+        if result is not None:return result
+
+def _change(key,now,host):
+    url='https://'+host+'.finance.yahoo.com/v8/finance/chart/'+urllib.parse.quote(key,safe='=')+'?range=5d&interval=15m'
     r=market.read(url)['chart']['result'][0]
     if r['meta']['symbol']!=key:return
     vals=[(t,c) for t,c in zip(r['timestamp'],r['indicators']['quote'][0]['close']) if t+900<=now and c and c>0]
