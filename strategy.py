@@ -7,7 +7,7 @@ from calendar import monthrange
 TR = timezone(timedelta(hours=3))
 # label, timeframe, seconds per candle, expiry, daily limit
 TERMS = {
-    'Kısa': ('M15', 900, 12*3600, 20),
+    'Kısa': ('M15', 900, 12*3600, 23),
     'Orta': ('H4', 14400, 5*86400, 5),
     'Uzun': ('D1', 86400, 28*86400, 2),
     '3 ay': ('W1', 7*86400, None, 2),
@@ -34,10 +34,13 @@ def deadline(term,start):
 def day(t):
     return datetime.fromtimestamp(t, TR).date()
 
+def daily_limit(now):
+    return 10 if day(now).weekday()>=5 else 23
+
 def allowed(records, symbol, term, now):
     today = [r for r in records if day(r['start']) == day(now)]
     group=LONG if term in LONG else {term}
-    if len(today) >= 20 or sum(r['term'] in group for r in today) >= TERMS[term][3]:
+    if len(today) >= daily_limit(now) or sum(r['term'] in group for r in today) >= TERMS[term][3]:
         return False
     if any(now-r['start'] < 1200 for r in records):
         return False

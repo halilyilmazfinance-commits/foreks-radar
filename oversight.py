@@ -62,7 +62,7 @@ def summarize(db,now,by_group):
     if not health['fresh']:warnings.append('Güncel fiyat yok')
     if health.get('selection',{}).get('shortage'):warnings.append('20 bağımsız aday bulunamadı')
     last=max((x['start'] for x in rows),default=db.setdefault('observed_since',now))
-    if now-last>=10800 and health['fresh'] and len(sent)<20:warnings.append('Üç saattir sinyal yok')
+    if now-last>=10800 and health['fresh'] and len(sent)<sum(allocation.limits(now).values()):warnings.append('Üç saattir sinyal yok')
     if any('pending'==x.get('reply') for x in db['records']):warnings.append('TP teslimi belirsiz')
     health['warnings']=warnings
     for w in warnings:
@@ -108,7 +108,7 @@ def section(db):
         out.append('<p>Net R toplamı en yüksek ürün ve grafik · '+fmt(t['best_product'])+' / '+fmt(t['best_frame'])+'</p>')
         for k,limit in allocation.LIMITS.items():
             why=Counter(t.get('product_rejections',{}).get(k,{})).most_common(3)
-            out.append('<p>'+fmt(k)+' · '+fmt(t.get('selection',{}).get('quotas',{}).get(k,'—'))+' · '+', '.join(fmt(a)+' '+str(v) for a,v in why)+'</p>')
+            out.append('<p>'+fmt('Kripto' if k=='Crypto25' else k)+' · '+fmt(t.get('selection',{}).get('quotas',{}).get(k,'—'))+' · '+', '.join(fmt(a)+' '+str(v) for a,v in why)+'</p>')
         out.append('<p>Uyarılar · '+fmt(t.get('warnings',{}))+'</p>')
         alt=t['alternative']
         out.append('<p>Alternatif puan · '+fmt(alt['priced'])+' sonuç · ortalama R '+fmt(alt['mean_r'])+' · kâr faktörü '+fmt(alt['profit_factor'])+'</p>')

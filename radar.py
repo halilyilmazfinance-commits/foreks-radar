@@ -170,7 +170,7 @@ def refresh_entry(r,bars,q,rates,records,now,state=None):
         new['comparison']=evaluation.evaluate(new,bars,r['comparison']['ranges'],records)
         if new['comparison']['blocked']:return 'yeni_risk'
     if new['entry_mode']=='Geri çekilme bekle':return 'yeni_trend_ters'
-    if n<selection.FLOOR:return 'yeni_puan_düşük'
+    if n<allocation.score_floor(s,now,selection.FLOOR):return 'yeni_puan_düşük'
     if not selection.allowed_model(new):return 'yeni_teyit_yok'
     new['confidence']=v6.confidence(new,records)
     new['flags']={**r['flags'],**new['flags']}
@@ -404,11 +404,12 @@ def run():
                            'USDCAD','AUDUSD','NZDUSD','EURJPY','GBPJPY','EURGBP','USDZAR']
     core=core+['NASDAQ','DAX']+US+TR_STOCK
     lists=allocation.refresh(db,now) if live else dict(BIST100=TR_STOCK,Nasdaq30=US,Crypto25=[])
-    wide=not live or cycle%2==0 or started-db.get('wide_scan',0)>=300
+    weekend=day(now).weekday()>=5
+    wide=weekend or not live or cycle%2==0 or started-db.get('wide_scan',0)>=300
     # When the previous pool was thin, include the entire open universe again.
     if db.get('health',{}).get('selection',{}).get('shortage'):wide=True
     if wide:db['wide_scan']=started
-    deep=set(allocation.rotate(core,lists,cycle//2))
+    deep=set(allocation.rotate(core,lists,cycle//2,weekend=weekend))
     order=allocation.rotate(core,lists,cycle,wide)
     print('Tarama türü','Genel' if wide else 'Öncelikli')
     order=list(metalfeed.METALS)+[s for s in order if s not in metalfeed.METALS]
@@ -614,7 +615,8 @@ def run():
                     continue
                 if alt['score']>=selection.FLOOR and selection.allowed_model(r) and not duplicate(challenger):
                     alternate.append((alt['score'],dict(r,flags=r['flags'].copy()),bars))
-            if n<selection.FLOOR:reject(s,term,'puan_70_altı');continue
+            floor=allocation.score_floor(s,now,selection.FLOOR)
+            if n<floor:reject(s,term,f'puan_{floor}_altı');continue
             r['official']=context_v5.select(s,official)
             for name,value in r['official'].items():
                 if value['delta']:r['flags'][name+' artış']=value['delta']>0
@@ -640,7 +642,7 @@ def run():
     real=evaluation.distinct({k:p for k,p in comparison.items()
         if bist_feed.ready(p['symbol'],valid.get(p['symbol']),time.time()) and
         bist_feed.clock(valid[p['symbol']],time.time())-p['bar']<2*market.SECONDS[p['tf']]})
-    ranked=list(evaluation.finalists(ranked))
+    ranked=list(evaluation.finalists(ranked,lists))
     shortlist={'unique':len(real),'shortage':len(real)<20,'checked':len(examined),'plans':len(plans),'scored':sum(counts.values()),'eligible':len(ranked)}
 
     db['last_pool']={'time':now,'items':list(plans.values()),'best':real[:20]}
@@ -695,7 +697,7 @@ def run():
                 if twin:shadow.append(twin)
     checked=[]
     refreshed={}
-    for _,r,bars in sorted(ranked,key=lambda x:x[0],reverse=True):
+    for _,r,bars in ranked:
         if time.time()-started>280:break
         if r['symbol'] not in refreshed:refreshed[r['symbol']]=fetch(r['symbol'])
         q=refreshed[r['symbol']]
@@ -712,7 +714,7 @@ def run():
                 reject(r['symbol'],r['term'],'eski_dönüşüm_kuru')
                 continue
         checked.append((selection.order(r,records,check),r,bars,q))
-    for _,r,bars,q in sorted(checked,key=lambda x:x[0],reverse=True):
+    for _,r,bars,q in allocation.prioritize(sorted(checked,key=lambda x:x[0],reverse=True),lists):
         check=time.time()
         if not bist_feed.ready(r['symbol'],q,check) or not bist_feed.current(r,check):continue
         if not events.blocked(calendar,check):
@@ -729,6 +731,7 @@ def run():
             check=time.time()
             if (bist_feed.ready(r['symbol'],q,check) and not events.blocked(calendar,check)
                     and not macro6.context(r['symbol'],macros,check,{})[0]
+                    and r['score']>=allocation.score_floor(r['symbol'],check,selection.FLOOR)
                     and allocation.available(records,r['symbol'],check,lists)
                     and allowed(records,r['symbol'],r['term'],check)):
                 r['category']=allocation.category(r['symbol'])
@@ -772,9 +775,9 @@ def run():
         published['compared']=shortlist.copy()
         print('Seçilen',published['symbol'],published['tf'],published['score'])
     used=allocation.counts(records,time.time())
-    shortlist['quotas']={k:f'{used[k]}/{n}' for k,n in allocation.LIMITS.items()}
+    shortlist['quotas']={k:f'{used[k]}/{n}' for k,n in allocation.limits(time.time()).items()}
     print('Günlük dağılım',shortlist['quotas'])
-    print('Günlük yayın',shortlist['daily'],'/ 20','Son kontrol',len(checked))
+    print('Günlük yayın',shortlist['daily'],'/',sum(allocation.limits(time.time()).values()),'Son kontrol',len(checked))
     print('Eleme özeti',reasons)
     # An extra observation during active tracking, without opening a second publisher.
     if live and os.getenv('GITHUB_ACTIONS')=='true':

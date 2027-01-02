@@ -40,7 +40,7 @@ class Tests(unittest.TestCase):
         now=1767628800
         rows=[dict(symbol=str(i),term='Kısa',start=now-3000) for i in range(13)]
         self.assertTrue(allowed(rows,'WTI','Kısa',now))
-        self.assertFalse(allowed(rows+rows[:7],'WTI','Kısa',now))
+        self.assertFalse(allowed(rows+rows[:10],'WTI','Kısa',now))
         self.assertTrue(allowed(rows,'WTI','Orta',now))
         self.assertFalse(allowed(rows,'1','Uzun',now))
         self.assertFalse(allowed(rows,'WTI','Uzun',now-2900))
