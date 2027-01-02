@@ -68,6 +68,11 @@ def scan(cycle=0):
 
     with ThreadPoolExecutor(10) as pool:
         items=sorted([e for found in pool.map(fetch,batch) for e in found],reverse=True)
+        # Try a domain-scoped RSS index for missing priority publishers.
+        active={publisher(x[1]) for x in items}
+        missing=sorted({publisher(n) for n,url in batch if publisher(n) in priority}-active)
+        extra=[(site,indexed(site)) for site in missing if (site,indexed(site)) not in batch]
+        items.extend(e for found in pool.map(fetch,extra) for e in found)
         # Rotate to other batches only when the first pass lacks two publishers.
         for offset in (1,2,3):
             if len({publisher(x[1]) for x in items})>=2:break

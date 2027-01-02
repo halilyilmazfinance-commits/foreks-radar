@@ -12,8 +12,11 @@ def release(row):
     keys={'Non-Farm Employment Change':'CES0000000001','CPI m/m':'CUSR0000SA0','Unemployment Rate':'LNS14000000'}
     key=keys.get(row['name'])
     if not key or row['ccy']!='USD':return
-    data=market.read('https://api.bls.gov/publicAPI/v2/timeseries/data/'+key)['Results']['series'][0]
-    if data['seriesID']!=key:return
+    import reserve_feed
+    for version in ('v2','v1'):
+        data=reserve_feed.limited(lambda:market.read('https://api.bls.gov/publicAPI/'+version+'/timeseries/data/'+key)['Results']['series'][0],4)
+        if isinstance(data,dict) and data.get('seriesID')==key and data.get('data'):break
+    else:return
     values={(int(x['year']),int(x['period'][1:])):float(x['value']) for x in data['data'] if x['period'].startswith('M')}
     dt=datetime.fromtimestamp(row['t'],timezone.utc).date().replace(day=1)
     vals=[]

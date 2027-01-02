@@ -437,7 +437,9 @@ def run():
             bist_feed.scan.reset(context_token)
             market.budget.reset(token)
     with ThreadPoolExecutor(12) as pool:
-        ordered=sorted(requested,key=lambda s:s in TR_STOCK)
+        # Give skipped symbols a turn before the shared deadline on the next pass.
+        deferred=set(db.get('quote_deferred',[]))
+        ordered=sorted(requested,key=lambda s:(s not in deferred,s in TR_STOCK))
         tasks={s:pool.submit(bounded,s) for s in ordered}
         results={s:tasks[s].result() for s in requested}
     bist_health=bist_feed.summary(bist_symbols,bist_report)
@@ -451,6 +453,9 @@ def run():
     market.archive(db['samples'],db.setdefault('hourly',{}))
     daily=market.reference()
     quotes={s:q for s,q in quotes.items() if market.sane(s,q[1],daily)}
+    missing=[s for s in requested if s not in quotes and sessions.session(s,now)]
+    db['quote_deferred']=missing
+    if missing:print('Fiyat alınamayan açık ürünler',len(missing),missing)
     shadow=db.setdefault('shadow',[])
     if live:
         rotating=[s for s in quotes if s.endswith('-USD')]
@@ -574,7 +579,7 @@ def run():
             if s in metalfeed.METALS and tf in ('M5','M15','M30') and not metalfeed.closed(db,s,tf,now):continue
             if time.time()-started>(235 if wide else 132):break
             examined.add((s,tf))
-            if not detailed and s not in market.SPOT and len(quotes[s][2])<100 and s not in deep:continue
+            if not detailed and s not in market.SPOT and len(quotes[s][2])<100 and s not in deep and not s.endswith('-USD'):continue
             try:pair=candidate(s,term,headline,now,quotes,rates,reject,tf,plans)
             except Exception as e:
                 reject(s,term,'veri_'+type(e).__name__)

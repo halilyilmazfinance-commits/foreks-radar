@@ -72,7 +72,17 @@ def refresh(db,quotes):
 def closed(db,s,tf,now,price=None):
     rows=db.get('metal_frames',{}).get(s,{}).get(tf,[])
     period=market.SECONDS.get(tf,60)
-    if not rows or not period<=now-rows[-1][0]<2*period:return []
+    if not rows or not period<=now-rows[-1][0]<2*period:
+        if tf not in ('M5','M15','M30','H1','H4'):return []
+        from recovery import resample
+        frames=db.get('metal_frames',{}).get(s,{})
+        for lower,step in [('H1',3600),('M30',1800),('M15',900),('M5',300),('M1',60)]:
+            if step>=period or not frames.get(lower):continue
+            rebuilt=resample(frames[lower],step,period,now)
+            if len(rebuilt)>=100 and period<=now-rebuilt[-1][0]<2*period:
+                rows=rebuilt[-150:]
+                break
+        else:return []
     if price is not None and abs(rows[-1][4]/price-1)>(.12 if tf=='D1' else .05):return []
     return rows
 
