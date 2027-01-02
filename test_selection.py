@@ -6,10 +6,10 @@ import radar,market,v6,feeds_v5,selection,strategy
 from test_radar import sample
 
 class Pool(unittest.TestCase):
-    def test_new_pool_for_each_of_twenty(self):
+    def test_new_pool_for_each_of_twenty_three(self):
         start=datetime(2026,12,29,4,tzinfo=timezone.utc).timestamp()
         records=[]
-        for turn in range(20):
+        for turn in range(23):
             now=start+turn*1800
             pool={}
             for i,s in enumerate(strategy.SYMBOLS[turn:turn+20]):
@@ -85,7 +85,7 @@ class Pool(unittest.TestCase):
         import panel6
         db=dict(heartbeat=1798541000,records=[],health=dict(selection={'daily':4,'plans':29},rejections={'<x>':1},fresh=10,news=3,pending=0,lag_seconds=20))
         report=panel6.report(db)
-        self.assertIn('4 / 20',report)
+        self.assertIn('4 / 23',report)
         self.assertNotIn('<x>',report)
         self.assertIn('Farklı plan',report)
     def test_daily_reconstruction(self):

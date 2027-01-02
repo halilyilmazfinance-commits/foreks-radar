@@ -116,11 +116,16 @@ def conversion_symbol(s):
 def contract(s,price,rates):
     if s.endswith('-USD'):
         # Reference lots in coins. Never infer a broker's contract from price.
-        units={'ETH':10,'BNB':10,'XRP':10000,'SOL':100,'TRX':100000,'HYPE':100,
+        units={'BTC':1,'ETH':10,'BNB':10,'XRP':10000,'SOL':100,'TRX':100000,'HYPE':100,
                'ZEC':10,'LEO':1000,'XMR':10,'DOGE':100000,'WBT':100,'LINK':1000,
                'ADA':100000,'XLM':100000,'CC':100000,'BCH':10,'LTC':100,'AVAX':100,
                'DOT':1000,'TON':1000,'SUI':10000,'SHIB':1000000000}
-        return units.get(s[:-4],1),min(10,max(2,5-floor(log10(price)))),1
+        unit=units.get(s[:-4])
+        if unit is None:
+            # Synthetic reference only for unlisted coins. Freeze it in the plan.
+            # Choose a power of ten near USD 20k so the USD 500 step stays representable.
+            unit=10**max(0,min(11,round(log10(20000/price))))
+        return unit,min(10,max(2,5-floor(log10(price)))),1
     if s in US+TR_STOCK:
         return 100,2,1 if s in US else 1/rates['USDTRY']
     if s in SPOT:

@@ -4,7 +4,7 @@ from statistics import mean
 from html import escape
 from pathlib import Path
 import json,os,quality
-from strategy import TR,day
+from strategy import TR,day,daily_limit
 
 def report(db):
     stamp=db['heartbeat']
@@ -45,7 +45,7 @@ td,th{text-align:right;padding:12px;border-bottom:1px solid #26394a;font-variant
     if selection:
         daily=db.get('daily_reports',{}).get(str(now.date()),{})
         output+='<h2>Son seçim ve günlük hedef</h2><section>'
-        for title,value in [('Günlük yayın',str(selection.get('daily',0))+' / 20'),('İncelenen grafik',selection.get('checked',0)),
+        for title,value in [('Günlük yayın',str(selection.get('daily',0))+' / '+str(daily_limit(stamp))),('İncelenen grafik',selection.get('checked',0)),
             ('Farklı plan',selection.get('plans',0)),('Bağımsız aday',selection.get('unique',0)),('Puanlanan',selection.get('scored',0)),
             ('İlk elemeyi geçen',selection.get('eligible',0)),('Son kontrolü geçen',selection.get('finalists',0)),
             ('Bugün karşılaştırılan',daily.get('total_plans',0)),('En az 20 adaylı tur',daily.get('full_pools',0))]:

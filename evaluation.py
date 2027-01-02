@@ -61,9 +61,13 @@ def distinct(plans):
         if s not in best or best[s]['score']<x['score']:best[s]=x
     return sorted(best.values(),key=lambda x:-x['score'])
 
-def finalists(ranked):
+def finalists(ranked,lists=None):
     seen=set()
-    for item in sorted(ranked,key=lambda x:x[0],reverse=True):
+    ordered=sorted(ranked,key=lambda x:x[0],reverse=True)
+    if lists is not None:
+        from allocation import prioritize
+        ordered=prioritize(ordered,lists)
+    for item in ordered:
         s=item[1]['symbol']
         if s not in seen:
             seen.add(s)
